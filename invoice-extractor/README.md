@@ -107,28 +107,8 @@ subtotal, and `subtotal + tax ≠ total`. Try `samples/invoice-messy.txt`
 cd backend && .venv/bin/python -m pytest tests -q
 ```
 
-## The 60-second video
 
-- **0–5s Hook:** finished UI on screen. "I built a system that reads
-  invoices and returns clean, validated JSON. No regex soup, no
-  praying the model behaves."
-- **5–15s Architecture:** diagram above. "Next.js is the product
-  surface. Python FastAPI is the AI brain. They talk over HTTP, and
-  the contract is a Pydantic schema."
-- **15–40s Build, three steps:** (1) Define the invoice as a Pydantic
-  model — that's your contract. (2) Send that schema to the model as
-  structured outputs, so it can only reply in your shape. (3) Validate
-  anyway: line items must sum to the subtotal, subtotal plus tax must
-  equal the total.
-- **40–52s Demo + failure:** clean invoice extracts perfectly. Then
-  the messy one: missing due date, parts line doesn't multiply out,
-  totals don't add up — and the system flags all four instead of
-  silently storing bad data.
-- **52–60s Lesson + CTA:** "Structured outputs give you shape.
-  Validation gives you trust. Full code is linked. Tomorrow, System 2:
-  a streaming chat assistant with memory."
-
-## Limitations (be honest on camera)
+## Limitations
 
 - Demo mode only parses the sample format; real invoices need LLM mode.
 - Confidence scores are presence-based placeholders, not calibrated.

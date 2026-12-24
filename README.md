@@ -1,6 +1,6 @@
 # AI Systems
 
-Production-style AI systems for working developers, each built with **Next.js + Python (FastAPI)** and explained in a 1-minute short.
+Production-style AI systems for working developers, each built with **Next.js + Python (FastAPI)**.
 
 The idea: you don't need to become an ML engineer to become an AI developer. You need to build dependable products around models — structured outputs, RAG, agents, evals, guardrails, observability, cost and latency.
 
