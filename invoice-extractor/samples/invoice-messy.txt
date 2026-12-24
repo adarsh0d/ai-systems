@@ -1,0 +1,13 @@
+Vendor: QuickFix Repairs
+Invoice #: QF-88
+Issue date: 2026-12-10
+Currency: CAD
+
+Line items:
+Emergency callout | 1 | 250.00 | 250.00
+Parts x3 @ 80.00 = 200.00
+Labour | 4 | 95.00 | 380.00
+
+Subtotal: 900.00
+Tax: 117.00
+Total: 1050.00

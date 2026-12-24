@@ -1,0 +1,14 @@
+Vendor: Northwind Studio Inc.
+Invoice #: INV-2026-0142
+Issue date: 2026-12-01
+Due date: 2026-12-31
+Currency: CAD
+
+Line items:
+Website redesign | 1 | 2400.00 | 2400.00
+Hosting setup x2 @ 150.00 = 300.00
+Support hours | 5 | 120.00 | 600.00
+
+Subtotal: 3300.00
+Tax: 429.00
+Total: 3729.00
