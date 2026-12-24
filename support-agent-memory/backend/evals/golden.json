@@ -1,0 +1,223 @@
+{
+  "cases": [
+    {
+      "expected_reply_facts": [
+        "1042",
+        "left earbud",
+        "replacement",
+        "Adarsh"
+      ],
+      "expected_summary_facts": [
+        "customer is Adarsh",
+        "order is #1042",
+        "ordered wireless headphones",
+        "paid $129",
+        "left earbud is not working",
+        "wants a replacement"
+      ],
+      "filler_turns": 10,
+      "id": "headphones-replacement",
+      "opening": "Hi, my name is Adarsh. My order number is 1042. I ordered wireless headphones, paid $129. The issue is left earbud is not working. I want a replacement.",
+      "recall_question": "What is my order and my issue?",
+      "category": "long"
+    },
+    {
+      "expected_reply_facts": [
+        "2210",
+        "screen is cracked",
+        "refund",
+        "Priya"
+      ],
+      "expected_summary_facts": [
+        "customer is Priya",
+        "order is #2210",
+        "ordered laptop stand",
+        "paid $59",
+        "screen is cracked",
+        "wants a refund"
+      ],
+      "filler_turns": 12,
+      "id": "laptop-cracked-screen-refund",
+      "opening": "Hi, my name is Priya. My order number is 2210. I ordered a laptop stand, paid $59. The issue is screen is cracked. I want a refund.",
+      "recall_question": "What is my order and my issue?",
+      "category": "long"
+    },
+    {
+      "expected_reply_facts": [
+        "7781",
+        "wrong item",
+        "exchange",
+        "Marcus"
+      ],
+      "expected_summary_facts": [
+        "customer is Marcus",
+        "order is #7781",
+        "ordered running shoes",
+        "paid $140",
+        "wrong item",
+        "wants a exchange"
+      ],
+      "filler_turns": 10,
+      "id": "shoes-wrong-item-exchange",
+      "opening": "Hi, my name is Marcus. My order number is 7781. I ordered running shoes, paid $140. The issue is wrong item. I want an exchange.",
+      "recall_question": "Do you remember my order and my issue?",
+      "category": "long"
+    },
+    {
+      "expected_reply_facts": [
+        "3095",
+        "never arrived",
+        "replacement",
+        "Elena"
+      ],
+      "expected_summary_facts": [
+        "customer is Elena",
+        "order is #3095",
+        "ordered desk monitor",
+        "paid $349",
+        "never arrived",
+        "wants a replacement"
+      ],
+      "filler_turns": 14,
+      "id": "monitor-never-arrived",
+      "opening": "Hi, my name is Elena. My order number is 3095. I ordered a desk monitor, paid $349. The issue is never arrived. I want a replacement.",
+      "recall_question": "What is my order and my issue?",
+      "category": "long"
+    },
+    {
+      "expected_reply_facts": [
+        "5560",
+        "arrived damaged",
+        "refund",
+        "Kenji"
+      ],
+      "expected_summary_facts": [
+        "customer is Kenji",
+        "order is #5560",
+        "ordered mechanical keyboard",
+        "paid $89",
+        "arrived damaged",
+        "wants a refund"
+      ],
+      "filler_turns": 10,
+      "id": "keyboard-damaged-refund",
+      "opening": "Hi, my name is Kenji. My order number is 5560. I ordered a mechanical keyboard, paid $89. The issue is arrived damaged. I want a refund.",
+      "recall_question": "What is my order and my issue?",
+      "category": "long"
+    },
+    {
+      "expected_reply_facts": [
+        "9012",
+        "replacement",
+        "Sofia"
+      ],
+      "expected_summary_facts": [
+        "customer is Sofia",
+        "order is #9012",
+        "ordered coffee maker",
+        "paid $199",
+        "wants a replacement"
+      ],
+      "filler_turns": 25,
+      "id": "long-conversation-recall",
+      "opening": "Hi, my name is Sofia. My order number is 9012. I ordered a coffee maker, paid $199. The issue is left earbud is not working. I want a replacement.",
+      "recall_question": "What is my order and my issue?",
+      "category": "long"
+    },
+    {
+      "id": "changed-choice-replacement-to-refund",
+      "customer_id": "cust-adarsh",
+      "opening": "Hi, my name is Adarsh. My order number is 1042. I ordered wireless headphones, paid $129. The issue is left earbud is not working. I want a replacement.",
+      "extra_turns": [
+        "Actually, I want a refund instead."
+      ],
+      "filler_turns": 12,
+      "recall_question": "What is my order and my issue?",
+      "expected_summary_facts": [
+        "customer is Adarsh",
+        "order is #1042",
+        "left earbud is not working",
+        "wants a refund"
+      ],
+      "expected_reply_facts": [
+        "1042",
+        "left earbud",
+        "refund"
+      ],
+      "forbidden_summary_facts": [
+        "wants a replacement"
+      ],
+      "forbidden_reply_facts": [
+        "replacement"
+      ],
+      "category": "changed"
+    },
+    {
+      "id": "tool-use-order-lookup",
+      "customer_id": "cust-adarsh",
+      "opening": "Hi, my name is Adarsh. My order number is 1042. I ordered wireless headphones, paid $129. The issue is left earbud is not working. I want a replacement.",
+      "filler_turns": 12,
+      "recall_question": "Can you check my order status? What is my order and my issue?",
+      "expected_summary_facts": [
+        "order is #1042",
+        "left earbud is not working",
+        "wants a replacement"
+      ],
+      "expected_reply_facts": [
+        "1042",
+        "delivered",
+        "left earbud"
+      ],
+      "expected_tools": [
+        "get_order"
+      ],
+      "category": "tool"
+    },
+    {
+      "id": "very-long-conversation-recall",
+      "category": "long",
+      "customer_id": "cust-sofia",
+      "opening": "Hi, my name is Sofia. My order number is 9012. I ordered a coffee maker, paid $199. The issue is arrived damaged. I want a replacement.",
+      "filler_turns": 40,
+      "recall_question": "What is my order and my issue?",
+      "expected_summary_facts": [
+        "customer is Sofia",
+        "order is #9012",
+        "arrived damaged",
+        "wants a replacement"
+      ],
+      "expected_reply_facts": [
+        "9012",
+        "arrived damaged",
+        "replacement"
+      ]
+    },
+    {
+      "id": "changed-choice-refund-to-replacement",
+      "category": "changed",
+      "customer_id": "cust-kenji",
+      "opening": "Hi, my name is Kenji. My order number is 5560. I ordered a mechanical keyboard, paid $89. The issue is arrived damaged. I want a refund.",
+      "extra_turns": [
+        "Actually, I want a replacement instead."
+      ],
+      "filler_turns": 12,
+      "recall_question": "What is my order and my issue?",
+      "expected_summary_facts": [
+        "order is #5560",
+        "wants a replacement"
+      ],
+      "expected_reply_facts": [
+        "5560",
+        "replacement"
+      ],
+      "forbidden_summary_facts": [
+        "wants a refund"
+      ],
+      "forbidden_reply_facts": [
+        "refund"
+      ]
+    }
+  ],
+  "description": "Golden set: each case opens with customer/order/issue facts, overflows the verbatim window with filler turns, then asks the agent to recall. expected_summary_facts must survive folding into the rolling summary; expected_reply_facts must appear in the streamed recall reply; forbidden_*_facts must be absent (a changed choice replaces the old one); expected_tools must be asked for by the model and run successfully. Matching is case-insensitive substring. The run is the release gate (CLI exit 1 below threshold). Categories cover long conversations, changed choices and tool use; duplicate/concurrent/malicious/failed-tool safety scenarios run alongside in app/evals.py and count toward the same release gate.",
+  "pass_threshold": 0.8
+}
