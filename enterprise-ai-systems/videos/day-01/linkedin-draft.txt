@@ -1,0 +1,22 @@
+DRAFT ONLY — not published. Attach: silent square flow animation (day01-enterprise-foundation-linkedin-animation.mp4).
+
+Most enterprise AI demos start with the model. I started with the walls.
+
+Two companies on one platform, and their invoices, support cases and loan documents must never mix. One cross-tenant leak is not a bug, it is a company-ending event. So the foundation comes first, and there is deliberately no model call in it yet.
+
+WHAT IS BUILT:
+Next.js dashboard, FastAPI backend, PostgreSQL and Redis defined in Docker Compose, with clearly labelled SQLite and in-memory fallbacks for local runs. Three workflows will share this foundation: invoice and reconciliation, support and orders, loan document verification.
+
+THE DECISIONS THAT MATTER:
+Identity comes from a signed session token verified on the server, carrying user, tenant and role. The frontend never decides who you are.
+Roles are enforced on every route: viewer read-only, operator create and update, admin also delete and audit.
+Every query is scoped to the tenant in the verified session. A cross-tenant request returns 404, not 403, because even confirming that another company's record exists is a leak.
+A client that tries to send its own tenant_id is rejected with 422. Unknown fields are refused, not silently ignored, so spoof attempts and client bugs surface instead of hiding.
+Every login and change writes an audit record with actor, tenant and request id, readable only by that tenant's admin.
+The health endpoint reports what is actually running. A fallback is labelled a fallback, never dressed up as the real system.
+The LLM gateway returns 501, not configured, instead of faking an answer. Inference comes next, behind these same walls.
+
+RESULTS:
+20 automated tests pass, covering cross-tenant isolation, role boundaries, tenant spoofing, tampered tokens and the audit log. Frontend production build passes. Spend so far: $0.
+
+Foundation before AI. That is the order that holds up in an enterprise.

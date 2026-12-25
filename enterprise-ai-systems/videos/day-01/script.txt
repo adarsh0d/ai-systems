@@ -1,0 +1,103 @@
+ENTERPRISE AI PLATFORM FOUNDATION — video script (for review, not published)
+Format: vertical 9:16, voice 1 (Indian male, calm), captions burned in exact to voiceover (numerals shown, spoken as words), no series numbering on screen, simple dollars.
+Preflight checked: design first, one concept per screen, plain problem before term (small label), prerequisites in run order, code-typing proof on every screen, title on first screen, hook names concrete failure (tenant leak), honest no-model-yet (501), fallbacks labelled, Docker Compose defined but not yet run.
+
+Scene 1 — ENTERPRISE AI PLATFORM FOUNDATION
+Headline: Two companies. One platform. Zero mixing.
+Code on screen:
+  tenant_acme  -> invoices, loans
+  tenant_globex -> support, cases
+  # data must NEVER cross this wall
+Voiceover/caption: "Two companies. One AI platform. Their invoices, support cases and loan documents must never mix. One tenant leak can end the company. So we're building an enterprise AI platform, starting with the foundation, before any model."
+
+Scene 2 — SYSTEM DESIGN
+Headline: Design first. Model later.
+Code on screen:
+  Next.js dashboard
+    -> FastAPI backend
+    -> PostgreSQL + Redis
+    -> LLM gateway (later)
+Voiceover/caption: "Here's the design. A Next.js dashboard talks to a FastAPI backend. PostgreSQL stores the data, Redis caches it, and the model gateway sits behind the same security checks, later. Three workflows will share this foundation: invoices, support and loans."
+
+Scene 3 — AUTHENTICATION
+Headline: Who are you? The server decides.
+Code on screen:
+  principal = verify_token(token)
+  # HMAC-signed session
+  # user + tenant + role
+  # verified on EVERY request
+Voiceover/caption: "First decision: who are you? The frontend never decides that. After login, the backend issues a signed session token carrying the user, their company and their role. Every request is verified on the server."
+
+Scene 4 — ROLE-BASED ACCESS
+Headline: What may you do?
+Code on screen:
+  require_role("admin", "operator")
+  viewer   -> read only
+  operator -> create + update
+  admin    -> + delete + audit
+Voiceover/caption: "Next, what are you allowed to do? Viewers can only read. Operators create and update. Only admins can delete, or read the audit log. Permission is checked on every route, not hidden in the user interface."
+
+Scene 5 — TENANT ISOLATION
+Headline: The wall between companies.
+Code on screen:
+  select(Case).where(
+    Case.id == case_id,
+    Case.tenant_id ==
+      principal.tenant_id)
+  # cross-tenant -> 404
+Voiceover/caption: "Now the wall between companies. Every database query is scoped to the company in the verified session. If Globex asks for an Acme case, the answer is 404, not found, exactly like it never existed. Even existence does not leak."
+
+Scene 6 — PYDANTIC VALIDATION
+Headline: The client cannot move the wall.
+Code on screen:
+  class CaseCreate(BaseModel):
+      model_config = ConfigDict(
+          extra="forbid")
+      title: str  # no tenant_id!
+  # spoof attempt -> 422
+Voiceover/caption: "And the client cannot move that wall. If a request tries to send its own tenant id, validation rejects it with a 422 error. Unknown fields are refused, not silently ignored."
+
+Scene 7 — AUDIT LOG
+Headline: Who did what, provably.
+Code on screen:
+  audit(db, principal,
+    action='case.create',
+    resource_id=case.id,
+    request_id=request_id)
+  # admin-only, tenant-scoped
+Voiceover/caption: "Every login and every change writes an audit record: who did it, in which company, and the request id that ties it together. Only that company's admin can read it."
+
+Scene 8 — HEALTH + HONEST FALLBACKS
+Headline: Say what is actually running.
+Code on screen:
+  GET /health
+  { db: 'sqlite-fallback',
+    cache: 'in-memory-fallback',
+    llm: 'not_configured' }
+Voiceover/caption: "The health check tells the truth about what is running. Docker Compose defines PostgreSQL and Redis. Locally, clearly labelled SQLite and in-memory fallbacks keep it runnable. A fallback is never dressed up as the real system."
+
+Scene 9 — TESTS + DEMO
+Headline: Proof, not promises.
+Code on screen:
+  $ pytest tests -q
+  20 passed
+  $ next build  # passed
+  spend: $0
+Voiceover/caption: "Proof, not promises. Acme creates a case. Globex cannot see it, update it or delete it. Twenty automated tests pass, covering roles, spoofing, tampered tokens and the audit log. The frontend build passes too. Spend so far: zero dollars."
+
+Scene 10 — LLM GATEWAY
+Headline: No model yet. On purpose.
+Code on screen:
+  POST /llm/chat
+  -> 501 llm_not_configured
+  # no faked model output
+  # inference: next, behind walls
+Voiceover/caption: "And the model? Deliberately not here yet. The gateway returns 501, not configured, instead of faking an answer. Inference comes next, behind these same walls."
+
+Scene 11 — FOUNDATION BEFORE AI
+Headline: Foundation before AI.
+Code on screen:
+  1 identity   2 isolation
+  3 permissions 4 audit
+  5 then: the model
+Voiceover/caption: "That is the order that matters in enterprise AI. Identity, isolation, permissions and audit first. Then the model. Foundation before AI."

@@ -11,6 +11,7 @@ The idea: you don't need to become an ML engineer to become an AI developer. You
 | [Invoice Extractor](./invoice-extractor) | Structured outputs as a contract, plus arithmetic validation before anything is stored |
 | [Exactly-Once Tool Calling](./exactly-once-tool-calling) | Idempotency keys + execution ledger so agent retries never repeat a side effect |
 | [Support Agent with Memory](./support-agent-memory) | Production-grade support agent: auth, idempotency, transactional outbox, tool gating, human approval, durable workflows, evals |
+| [Enterprise AI Operations Platform](./enterprise-ai-systems) | One connected platform for invoice, support and loan workflows. Day 1: tenant-safe loan vault — session identity, RBAC, tenant isolation (cross-tenant 404, spoofed tenant 422), audit, honest LLM placeholder |
 
 More systems landing regularly: streaming chat with memory, semantic search, RAG with citations, tool-calling agents, evals, and more.
 
