@@ -5,10 +5,13 @@ reconciliation, support/order operations, and loan/document verification —
 built over 30 days. Deterministic software handles deterministic rules; LLMs
 are used only where they add measurable value.
 
-**Day 1 status: multi-tenant architecture foundation.** Identity, RBAC,
-tenant isolation, audit, and a runnable vertical slice. There is deliberately
-no model yet: the LLM gateway returns `501 llm_not_configured` rather than
-faking output. Full plan: [`docs/MASTER-PLAN.md`](docs/MASTER-PLAN.md) ·
+**Status: multi-tenant foundation + Loan Document Checker AI.** Identity,
+RBAC, tenant isolation and audit underneath; the first AI workflow on top
+checks a loan pack (payslip, ID, bank statement): ingestion stores and
+dedupes, extraction reads ingested text (OpenAI-compatible model when
+`LLM_BASE_URL`/`LLM_API_KEY`/`LLM_MODEL` are set, otherwise a clearly
+labelled offline demo extractor), deterministic code cross-checks name and
+income, and flags route to a human review queue. The model never approves. Full plan: [`docs/MASTER-PLAN.md`](docs/MASTER-PLAN.md) ·
 Day 1 detail: [`docs/day-01-plan.md`](docs/day-01-plan.md) ·
 Architecture: [`docs/architecture/day-01-architecture.md`](docs/architecture/day-01-architecture.md) ·
 Decision record: [`docs/decisions/ADR-001-multi-tenancy-and-foundation.md`](docs/decisions/ADR-001-multi-tenancy-and-foundation.md)
@@ -24,7 +27,12 @@ Decision record: [`docs/decisions/ADR-001-multi-tenancy-and-foundation.md`](docs
 - Append-only audit log (logins, case mutations), admin-only, tenant-scoped
 - Structured errors with `request_id` on every response
 - Health endpoints that report database/cache/LLM modes honestly
-- Next.js + TypeScript dashboard: health, login, tenant cases
+- Next.js + TypeScript dashboard: health, login, tenant cases, loan checker
+- Loan Document Checker: `POST /loan/applications`,
+  `.../documents` (ingestion: checksum + dedupe, no model call),
+  `.../check` (PII redaction -> extraction -> Pydantic schema gate ->
+  deterministic name/income/missing-document flags), `GET /loan/review-queue`,
+  human decision endpoint; golden evals in `backend/evals/`
 
 ## Run it
 
@@ -69,7 +77,8 @@ the case does not exist there (404, so existence does not leak).
 ## Tests
 
 ```bash
-cd backend && .venv/bin/python -m pytest tests -q   # 20 tests
+cd backend && .venv/bin/python -m pytest tests -q   # 39 tests
+cd backend && .venv/bin/python -m evals.loan_checker_evals   # 5/5 golden evals
 cd frontend && npm run typecheck && npm run build
 ```
 
@@ -93,9 +102,12 @@ videos/          per-day video plans/assets
 
 Directories without code yet contain a README stating which day fills them.
 
-## Honest limitations (Day 1)
+## Honest limitations
 
-- No LLM is configured; `/llm/chat` returns 501 by design.
+- No LLM key is configured locally; loan extraction then uses the labelled
+  offline demo extractor (regex over document text), and `/llm/chat` still
+  returns 501. Documents are ingested as text; PDF/OCR ingestion is not
+  built yet.
 - Local verification used the labelled SQLite + in-memory fallbacks.
   Postgres/Redis are wired in docker compose but were not run in the build
   environment (no Docker available there) — compose is the reference path

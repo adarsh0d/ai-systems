@@ -1,0 +1,23 @@
+Day 2 — Session-Guarded Account (complete ~90s cut, actual 94.1s)
+Format: vertical 1080x1920, preset voice 1 Indian male calm, captions burned in,
+no duration wording on screen/thumbnail, no series numbering.
+Sync: narration generated per sentence (11 segments); each scene duration =
+its own segment duration (uniform 1.145x atempo) + 0.25s pad. Highlight/caption
+match the spoken sentence by construction. Code walkthrough, real editor + terminal.
+
+1. [0.00s-8.84s] An attacker edits the customer ID in the browser and opens someone else's account. If the frontend decides who you are, the account is already theirs.
+2. [8.84s-15.96s] We're building a session-guarded account. No model yet: before an AI agent acts on an account, prove whose account it is.
+3. [15.96s-24.89s] Design first. Browser sends the request, FastAPI is only the server, our Python code verifies the session and role before touching the database.
+4. [24.89s-34.01s] At login the backend signs a token: user, tenant, role, expiry, and a unique session ID. The frontend cannot mint or edit these claims.
+5. [34.01s-42.97s] The account endpoint has no customer ID parameter at all. It derives the account from the verified session. Nothing in the URL is worth editing.
+6. [42.97s-52.06s] Watch: request the account with another customer's ID in the query. Response is still our own account, our own tenant. The edited ID changed nothing.
+7. [52.06s-59.65s] Forge it: a viewer rewrites their role to admin. The signature no longer matches, verification fails, answer: 401.
+8. [59.65s-68.20s] Roles are checked on every route. Viewers read, operators write, only admins delete. A viewer delete gets 403, and the attempt is audited.
+9. [68.20s-76.57s] Logout records the session ID as revoked. Reusing that token, valid signature and all, gets 401. A second session stays alive.
+10. [76.57s-84.26s] Login, logout, and denied attempts all write tenant-scoped audit records. Who tried what, and when, is always answerable.
+11. [84.26s-94.00s] 29 tests pass: edited IDs, tampered claims, expiry, role violations, revocation. Identity from the session, never the client. Next: document ingestion.
+
+Verified against backend/app/main.py + security.py; pytest: 29 passed (real run).
+Live demo: edited customer_id -> own account 200; tampered role -> 401 bad signature;
+viewer delete -> 403; logout -> 200; token reuse -> 401 session revoked.
+Not published. Code not pushed yet (awaiting approval), so no 'code below' claim.

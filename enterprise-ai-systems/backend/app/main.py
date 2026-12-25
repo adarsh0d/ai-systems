@@ -1,4 +1,4 @@
-"""Day 1 vertical slice: multi-tenant foundation.
+"""Day 1-2 vertical slice: multi-tenant foundation + session-guarded account.
 
 Security invariants (tested in backend/tests/test_api.py):
 1. tenant_id is taken ONLY from the verified session token, never from
@@ -10,6 +10,7 @@ Security invariants (tested in backend/tests/test_api.py):
    of faking a response.
 """
 
+import json
 import uuid
 from contextlib import asynccontextmanager
 
@@ -22,8 +23,12 @@ from sqlalchemy.orm import Session
 
 from .cache import cache
 from .config import settings
-from .db import AuditLog, Base, Case, SessionLocal, Tenant, User, engine
-from .schemas import AuditOut, CaseCreate, CaseOut, CaseUpdate, LlmChatRequest, LoginRequest
+from .db import (AuditLog, Base, Case, LoanApplication, LoanDocument, LoanReview,
+                 RevokedSession, SessionLocal, Tenant, User, engine)
+from .loan_checker import REQUIRED_DOCS, checksum, cross_check, extract_fields, ExtractedFields
+from .schemas import (AuditOut, CaseCreate, CaseOut, CaseUpdate, LlmChatRequest,
+                      LoanApplicationCreate, LoanDocumentIngest, LoanReviewDecision,
+                      LoginRequest)
 from .security import TokenError, hash_password, issue_token, verify_password, verify_token
 
 @asynccontextmanager
@@ -34,7 +39,7 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="Enterprise AI Operations Platform API", version="0.1.0-day1", lifespan=lifespan)
+app = FastAPI(title="Enterprise AI Operations Platform API", version="0.3.0-loan-checker", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -128,23 +133,42 @@ def get_db():
 
 # ---------------------------------------------------------------- auth deps
 class Principal:
-    def __init__(self, user_id: str, tenant_id: str, role: str):
+    def __init__(self, user_id: str, tenant_id: str, role: str, jti: str = "", exp: int = 0):
         self.user_id, self.tenant_id, self.role = user_id, tenant_id, role
+        self.jti, self.exp = jti, exp
 
 
-def current_principal(authorization: str | None = Header(default=None)) -> Principal:
+def current_principal(
+    authorization: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+) -> Principal:
+    # Identity comes ONLY from the verified session token. Nothing the
+    # client sends in the body, query string, or other headers can change
+    # who this request is.
     if not authorization or not authorization.lower().startswith("bearer "):
         raise ApiError(401, "unauthenticated", "Missing bearer token")
     try:
         claims = verify_token(authorization.split(" ", 1)[1].strip())
     except TokenError as exc:
         raise ApiError(401, "unauthenticated", f"Invalid token: {exc}") from exc
-    return Principal(claims["sub"], claims["tenant_id"], claims["role"])
+    # Day 2: a logged-out session is dead even if signature/expiry are fine.
+    if db.get(RevokedSession, claims["jti"]) is not None:
+        raise ApiError(401, "unauthenticated", "Session has been revoked")
+    return Principal(claims["sub"], claims["tenant_id"], claims["role"],
+                     jti=claims["jti"], exp=int(claims["exp"]))
 
 
 def require_roles(*roles: str):
-    def dep(principal: Principal = Depends(current_principal)) -> Principal:
+    def dep(
+        request: Request,
+        principal: Principal = Depends(current_principal),
+        db: Session = Depends(get_db),
+    ) -> Principal:
         if principal.role not in roles:
+            # Denied attempts are audited too: who tried what, and when.
+            audit(db, principal, request, "auth.forbidden", "route",
+                  request.url.path, f"role={principal.role}")
+            db.commit()
             raise ApiError(403, "forbidden", f"Role '{principal.role}' cannot perform this action")
         return principal
 
@@ -178,7 +202,7 @@ def health(db: Session = Depends(get_db)):
     return {
         "status": "ok" if db_status == "ok" else "degraded",
         "service": "api-gateway",
-        "day": 1,
+        "day": 2,
         "database": {"kind": settings.database_kind, "status": db_status},
         "cache": {"mode": cache.mode},
         "llm_gateway": {"status": "not_configured", "note": "No model on Day 1 by design"},
@@ -219,6 +243,53 @@ def me(principal: Principal = Depends(current_principal), db: Session = Depends(
         "email": user.email,
         "role": user.role,
         "tenant": {"id": principal.tenant_id, "name": tenant.name if tenant else principal.tenant_id},
+    }
+
+
+@app.post("/auth/logout")
+def logout(request: Request, principal: Principal = Depends(current_principal),
+           db: Session = Depends(get_db)):
+    """Revoke this session server-side. The same token is 401 afterwards,
+    even though its signature is valid and it has not expired."""
+    from datetime import datetime, timezone
+
+    if db.get(RevokedSession, principal.jti) is None:
+        db.add(RevokedSession(
+            jti=principal.jti, user_id=principal.user_id,
+            tenant_id=principal.tenant_id,
+            expires_at=datetime.fromtimestamp(principal.exp, tz=timezone.utc) if principal.exp else None,
+        ))
+    audit(db, principal, request, "auth.logout", "user", principal.user_id)
+    db.commit()
+    return {"status": "logged_out", "session_revoked": True}
+
+
+ROLE_PERMISSIONS = {
+    "viewer": ["read"],
+    "operator": ["read", "create", "update"],
+    "admin": ["read", "create", "update", "delete", "audit"],
+}
+
+
+@app.get("/account")
+def account(principal: Principal = Depends(current_principal),
+            db: Session = Depends(get_db)):
+    """The caller's own account. There is deliberately no customer_id
+    parameter: editing an ID in the browser cannot open another account,
+    because the account is derived from the verified session alone."""
+    user = db.get(User, principal.user_id)
+    if user is None or user.tenant_id != principal.tenant_id:
+        raise ApiError(401, "unauthenticated", "Session user no longer exists")
+    tenant = db.get(Tenant, principal.tenant_id)
+    case_count = db.query(Case).filter(Case.tenant_id == principal.tenant_id).count()
+    return {
+        "id": user.id,
+        "email": user.email,
+        "role": user.role,
+        "permissions": ROLE_PERMISSIONS.get(user.role, []),
+        "tenant": {"id": principal.tenant_id,
+                   "name": tenant.name if tenant else principal.tenant_id},
+        "tenant_case_count": case_count,
     }
 
 
@@ -366,3 +437,143 @@ def llm_chat(body: LlmChatRequest, principal: Principal = Depends(current_princi
         "llm_not_configured",
         "LLM gateway not configured on Day 1; deterministic foundation comes first",
     )
+
+
+# ---------------------------------------------------------------- loan document checker
+def _get_application_scoped(db, principal, application_id):
+    app_row = db.scalar(select(LoanApplication).where(
+        LoanApplication.id == application_id,
+        LoanApplication.tenant_id == principal.tenant_id))
+    if app_row is None:
+        raise ApiError(404, "not_found", "Loan application not found")
+    return app_row
+
+
+def _application_out(db, app_row):
+    docs = db.scalars(select(LoanDocument).where(
+        LoanDocument.application_id == app_row.id)).all()
+    return {
+        "id": app_row.id, "applicant_name": app_row.applicant_name,
+        "declared_monthly_income": app_row.declared_monthly_income,
+        "loan_amount": app_row.loan_amount, "status": app_row.status,
+        "documents": [{"id": d.id, "doc_type": d.doc_type, "filename": d.filename,
+                       "checksum": d.checksum[:12], "status": d.status,
+                       "extractor": d.extractor,
+                       "extracted": json.loads(d.extracted_json) if d.extracted_json else None}
+                      for d in docs],
+        "missing_documents": [t for t in REQUIRED_DOCS
+                              if t not in {d.doc_type for d in docs}],
+    }
+
+
+@app.post("/loan/applications", status_code=201)
+def create_loan_application(body: LoanApplicationCreate, request: Request,
+                            principal=Depends(require_roles("admin", "operator")),
+                            db: Session = Depends(get_db)):
+    row = LoanApplication(id=str(uuid.uuid4()), tenant_id=principal.tenant_id,
+                          applicant_name=body.applicant_name,
+                          declared_monthly_income=body.declared_monthly_income,
+                          loan_amount=body.loan_amount, created_by=principal.user_id)
+    db.add(row); db.flush()
+    audit(db, principal, request, "loan.application.create", "loan_application", row.id)
+    db.commit()
+    return _application_out(db, row)
+
+
+@app.get("/loan/applications")
+def list_loan_applications(principal=Depends(current_principal),
+                           db: Session = Depends(get_db)):
+    rows = db.scalars(select(LoanApplication).where(
+        LoanApplication.tenant_id == principal.tenant_id)
+        .order_by(LoanApplication.created_at.desc())).all()
+    return {"items": [_application_out(db, r) for r in rows]}
+
+
+@app.post("/loan/applications/{application_id}/documents", status_code=201)
+def ingest_loan_document(application_id: str, body: LoanDocumentIngest, request: Request,
+                         principal=Depends(require_roles("admin", "operator")),
+                         db: Session = Depends(get_db)):
+    """Ingestion only: store, checksum, dedupe. No model is called here."""
+    app_row = _get_application_scoped(db, principal, application_id)
+    digest = checksum(body.content_text)
+    existing = db.scalar(select(LoanDocument).where(
+        LoanDocument.application_id == app_row.id,
+        LoanDocument.doc_type == body.doc_type,
+        LoanDocument.checksum == digest))
+    if existing is not None:
+        return {"document_id": existing.id, "status": "duplicate_ignored",
+                "checksum": digest[:12]}
+    doc = LoanDocument(id=str(uuid.uuid4()), tenant_id=principal.tenant_id,
+                       application_id=app_row.id, doc_type=body.doc_type,
+                       filename=body.filename, checksum=digest,
+                       content_text=body.content_text)
+    db.add(doc); db.flush()
+    audit(db, principal, request, "loan.document.ingest", "loan_document", doc.id,
+          body.doc_type)
+    db.commit()
+    return {"document_id": doc.id, "status": "ingested", "checksum": digest[:12],
+            "note": "Stored and deduped. Extraction runs separately on /check."}
+
+
+@app.post("/loan/applications/{application_id}/check")
+def check_loan_application(application_id: str, request: Request,
+                           principal=Depends(require_roles("admin", "operator")),
+                           db: Session = Depends(get_db)):
+    """Extraction (model/demo) on ingested text, then deterministic cross-check."""
+    app_row = _get_application_scoped(db, principal, application_id)
+    docs = db.scalars(select(LoanDocument).where(
+        LoanDocument.application_id == app_row.id)).all()
+    extracted: dict[str, ExtractedFields] = {}
+    for doc in docs:  # latest ingested document per type wins
+        fields, label = extract_fields(doc.doc_type, doc.content_text)
+        doc.extracted_json = fields.model_dump_json()
+        doc.extractor = label
+        doc.status = "extracted"
+        extracted[doc.doc_type] = fields
+    flags = cross_check(app_row.applicant_name, app_row.declared_monthly_income, extracted)
+    app_row.status = "needs_review" if flags else "ready_for_decision"
+    review = LoanReview(id=str(uuid.uuid4()), tenant_id=principal.tenant_id,
+                        application_id=app_row.id, flags_json=json.dumps(flags))
+    db.add(review)
+    audit(db, principal, request, "loan.check", "loan_application", app_row.id,
+          f"flags={len(flags)}")
+    db.commit()
+    return {"application": _application_out(db, app_row), "flags": flags,
+            "review_id": review.id, "status": app_row.status}
+
+
+@app.get("/loan/review-queue")
+def loan_review_queue(principal=Depends(current_principal),
+                      db: Session = Depends(get_db)):
+    rows = db.scalars(select(LoanReview).where(
+        LoanReview.tenant_id == principal.tenant_id, LoanReview.status == "pending")
+        .order_by(LoanReview.created_at.desc())).all()
+    items = []
+    for r in rows:
+        app_row = db.get(LoanApplication, r.application_id)
+        items.append({"review_id": r.id, "application_id": r.application_id,
+                      "applicant_name": app_row.applicant_name if app_row else "",
+                      "flags": json.loads(r.flags_json), "status": r.status})
+    return {"items": items}
+
+
+@app.post("/loan/reviews/{review_id}/decision")
+def decide_loan_review(review_id: str, body: LoanReviewDecision, request: Request,
+                       principal=Depends(require_roles("admin", "operator")),
+                       db: Session = Depends(get_db)):
+    review = db.scalar(select(LoanReview).where(
+        LoanReview.id == review_id, LoanReview.tenant_id == principal.tenant_id))
+    if review is None:
+        raise ApiError(404, "not_found", "Review not found")
+    review.status = "decided"; review.decision = body.decision
+    review.decided_by = principal.user_id
+    app_row = db.get(LoanApplication, review.application_id)
+    if app_row:
+        app_row.status = {"approve": "approved",
+                          "request_documents": "collecting_documents",
+                          "reject": "rejected"}[body.decision]
+    audit(db, principal, request, "loan.review.decision", "loan_review", review.id,
+          body.decision)
+    db.commit()
+    return {"review_id": review.id, "decision": body.decision,
+            "application_status": app_row.status if app_row else None}

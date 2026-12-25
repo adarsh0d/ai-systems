@@ -129,9 +129,7 @@ GitHub Actions. Budget ~$100/month, spend tracked, $0 so far.
   lists — seasoned developer sharing engineering judgment for recruiters.
   Include honest limitations (e.g. labelled SQLite/Redis equivalents)
   instead of implying more than the code proves.
-- **GitHub:** always `adarsh0d/ai-systems` only, this platform under
-  `enterprise-ai-systems/` (rule set 2026-12-25; do not push to a separate
-  repo), runnable code, README
+- **GitHub:** one repo (`enterprise-ai-systems`), runnable code, README
   with no short-video framing, architecture diagram, ADR, tests,
   benchmarks where relevant, known limitations. Push before publishing
   any reel that says “code below”.

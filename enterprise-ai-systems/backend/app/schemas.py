@@ -77,3 +77,23 @@ class AuditOut(BaseModel):
 class LlmChatRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     prompt: str = Field(min_length=1, max_length=8000)
+
+
+class LoanApplicationCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    applicant_name: str = Field(min_length=2, max_length=200)
+    declared_monthly_income: float = Field(gt=0)
+    loan_amount: float = Field(default=0, ge=0)
+
+
+class LoanDocumentIngest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    doc_type: str = Field(pattern="^(payslip|id|bank_statement)$")
+    filename: str = Field(min_length=1, max_length=300)
+    content_text: str = Field(min_length=1, max_length=50000)
+
+
+class LoanReviewDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    decision: str = Field(pattern="^(approve|request_documents|reject)$")
+    note: str = Field(default="", max_length=1000)

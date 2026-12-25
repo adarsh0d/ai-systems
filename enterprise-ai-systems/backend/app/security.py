@@ -12,6 +12,7 @@ import hmac
 import json
 import os
 import time
+import uuid
 
 from .config import settings
 
@@ -49,6 +50,7 @@ def issue_token(user_id: str, tenant_id: str, role: str) -> str:
         "sub": user_id,
         "tenant_id": tenant_id,
         "role": role,
+        "jti": str(uuid.uuid4()),  # unique session id, revocable on logout
         "iat": now,
         "exp": now + settings.token_ttl_seconds,
     }
@@ -79,6 +81,6 @@ def verify_token(token: str) -> dict:
         raise TokenError("malformed payload") from exc
     if int(payload.get("exp", 0)) < int(time.time()):
         raise TokenError("token expired")
-    if payload.get("role") not in ROLES or not payload.get("tenant_id") or not payload.get("sub"):
+    if payload.get("role") not in ROLES or not payload.get("tenant_id") or not payload.get("sub") or not payload.get("jti"):
         raise TokenError("missing claims")
     return payload
