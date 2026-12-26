@@ -1,0 +1,6 @@
+apiVersion: v2
+name: fde-framework
+description: FDE AI problem framework reference service
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

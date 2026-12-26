@@ -72,6 +72,35 @@ class Workflow:
         action()
         return True
 
+    def checkpoint(self) -> dict:
+        """Serialise the case so a crashed worker can resume it exactly."""
+        return {
+            "tenant_id": self.tenant_id,
+            "case_id": self.case_id,
+            "state": self.state.value,
+            "correlation_id": self.correlation_id,
+            "events": [
+                {"from": e.from_state.value, "to": e.to_state.value, "reason": e.reason}
+                for e in self.events
+            ],
+            "executed_keys": sorted(self._executed_keys),
+        }
+
+    @classmethod
+    def restore(cls, checkpoint: dict) -> "Workflow":
+        workflow = cls(
+            tenant_id=checkpoint["tenant_id"],
+            case_id=checkpoint["case_id"],
+            state=State(checkpoint["state"]),
+            correlation_id=checkpoint["correlation_id"],
+        )
+        workflow.events = [
+            Event(checkpoint["correlation_id"], State(e["from"]), State(e["to"]), e["reason"])
+            for e in checkpoint["events"]
+        ]
+        workflow._executed_keys = set(checkpoint["executed_keys"])
+        return workflow
+
     def trace(self) -> list[str]:
         return [
             f"{e.correlation_id} {e.from_state.value} -> {e.to_state.value} {e.reason}".strip()

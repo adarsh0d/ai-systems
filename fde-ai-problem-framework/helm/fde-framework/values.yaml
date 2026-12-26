@@ -1,0 +1,25 @@
+replicaCount: 2
+
+image:
+  repository: ghcr.io/adarsh0d/fde-framework
+  tag: latest
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 80
+
+resources:
+  requests: { cpu: "250m", memory: "256Mi" }
+  limits: { cpu: "500m", memory: "512Mi" }
+
+# Name of an existing Secret holding SESSION_SECRET / DEMO_PASSWORD / LLM_*
+existingSecret: fde-framework-secrets
+
+# Canary: run the candidate with a small replica share behind the same
+# Service, watch /metrics error counters, then promote or roll back.
+# See docs/DEPLOYMENT.md.
+canary:
+  enabled: false
+  replicaCount: 1
+  imageTag: canary
