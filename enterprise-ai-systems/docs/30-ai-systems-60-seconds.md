@@ -1,7 +1,8 @@
-# Building 30 AI Systems in 60 Seconds — Hybrid Plan
+# Building 30 AI Systems — Hybrid Plan (revised 2026-12-25)
 
-**Decision (2026-12-25): the public series is “Building 30 AI Systems in
-60 Seconds.”** Each reel is a standalone, production-grade AI system with a
+**Decision (2026-12-25, revised same day): the public series is
+“Building 30 AI Systems.” Complete cuts over a forced 60 seconds;
+“IN 60 SECONDS” only when the complete cut fits.** Each reel is a standalone, production-grade AI system with a
 clear business payoff — searchable, completable, and understandable without
 watching any other day. Underneath, all 30 run on one connected
 **Enterprise AI Operations Platform (EAOP)**: shared multi-tenant
@@ -27,13 +28,12 @@ beginner framing.
   (Days 9, 12, 13), never the same reel again.
 - **Exactly-once tool calling** — built earlier, shelved; lands properly
   at Day 13.
-- **Day 1 foundation code** — built and tested locally (auth, RBAC, tenant
-  isolation, audit, honest LLM 501; 20 tests). Its 60s reel is reframed
-  below around a loan file, since invoice was already used.
+- **Tenant-Safe Loan Vault** and **Loan Document Checker** — published
+  2026-12-25. **Session-Guarded Account** — supporting code, unpublished.
 
-## Format — every system, 60 seconds hard cap (~130–150 words)
+## Format — every system, complete cut (recent cuts 94–105s)
 
-Thumbnail/title, every day: **BUILD A "[NAME]" AI IN 60 SECONDS**
+Thumbnail/title: **BUILD A "[NAME]" AI** (+ IN 60 SECONDS only if it fits)
 (Montserrat ExtraBold, uniform white letters, quoted name, no icon/emoji,
 no banner, no big numbers, headline in safe top margin, sharp legible
 photo/screenshot of the thing working). Title on first screen. Voice 1
@@ -51,9 +51,8 @@ numbering on the video unless Adarsh asks.
 Hard rules (from settled format, checked before every render):
 - **Business use case first**, AI concept second. Production application,
   never a feature demo.
-- **Design before implementation**; framework is only the server, our
-  Python code does checking/saving/tool-running — never imply FastAPI
-  itself fact-checks.
+- **Design before implementation**, shown cleanly without patronising
+  lines; each component does its own job.
 - **Ingestion shown separately** from live API calls, and how the model
   later uses what was ingested.
 - **Prerequisites before the model call**, in real run order: auth,
@@ -63,16 +62,65 @@ Hard rules (from settled format, checked before every render):
 - **Only technology the system needs**, with a reason before it appears.
   Deterministic software for deterministic rules; no LLM where rules win
   (say so on screen — that is the senior signal).
-- **Scope is cut, never rushed.** If it needs two ideas, it is two systems.
-  Nothing important (especially the model call) is skipped to hit 60s.
+- **Scope is cut, never rushed.** Nothing important (especially the model
+  call) is skipped to hit a duration; complete over 60 seconds.
 - Standard production practices (ingestion, evals, guardrails,
   observability, reliability, testing, deployment/rollback) are tailored
   per system: the reel shows the ones this system proves; the full
   checklist with evidence lives in GitHub, trade-offs in LinkedIn.
 - Duration checked against channel limits before publishing; 60s wording
-  stays only while the cut is ≤60s.
+  only while the cut is ≤60s.
 
-## The 30 systems
+
+## Adopted next 7 AI systems (2026-12-25, supersedes foundation-first sequence)
+
+Every video: **AI visibly does business work** in a dashboard, interleaved
+with code typing, narration synced per sentence. Foundation (auth, tenant
+isolation, ingestion, PII, idempotency) runs underneath and is shown in code
+where it matters, never as the headline. No patronising lines (no "FastAPI
+is only the server", no "no model call yet"). Complete cuts over a forced
+60 seconds: drop "60 SECONDS" from title/thumbnail when longer, never skip
+the model call or prerequisites. Code always in `adarsh0d/ai-systems` only
+(`enterprise-ai-systems/` folder), pushed before publishing. WhatsApp gets
+the YouTube link only, when Adarsh asks — never the video file.
+
+Already done, do not remake: Invoice Validator, Support Agent,
+Tenant-Safe Loan Vault, Loan Document Checker. Session-Guarded Account
+stays unpublished as supporting code.
+
+1. **Loan Review Copilot** — underwriter opens Priya's flagged file; model
+   summarises evidence (payslip vs declared income, name mismatch, missing
+   bank statement) into a review brief with source citations; deterministic
+   policy code produces the checklist outcome; human approves next step.
+   Shows model-call code, citation grounding, policy-as-code, audit trail.
+2. **Refund Approval Agent** — customer asks for a $129 refund; model
+   proposes via typed tool call; backend validates ownership/policy; human
+   approves the exact payload before money moves.
+3. **Policy Search with Citations** — retrieval over ingested policies
+   (shown separately), model answers only from retrieved chunks with
+   citations; no source means "not found", never a guess.
+4. **Payment Reconciliation Exceptions** — 99 invoices match by rules; the
+   mismatch lands in an exception queue where the model explains likely
+   cause from evidence and drafts follow-up. Rules match, model explains.
+5. **Structured Memory Support Case** — customer changes refund to
+   replacement; canonical case state updates and cannot be overridden by
+   chat summary; model replies from verified facts.
+6. **Exactly-Once Payment Agent** — crash/retry must not ship twice;
+   idempotency key claimed before execution, payload fingerprint, result
+   replay, visible order dashboard, crash injected live.
+7. **LLM Cost Gateway** — one tenant burns model budget; per-tenant quota
+   before the model call, cheaper-model fallback, cost dashboard in plain
+   dollars, real cost numbers only.
+
+Removed as headlines: Days 2-3 foundation videos and zero-model Day 5;
+their code remains platform support. Old loan intake/verifier (Days 15-16)
+are covered by the Loan Document Checker, replaced by Loan Review Copilot.
+Eval gates, PII redaction, observability and deployment stay as evidence
+inside each system and on GitHub/LinkedIn, not standalone reels, until a
+business workflow makes them visible. Public numbering stays off videos;
+internal order is simply "next system".
+
+## The 30 systems (original table; video order superseded by next-7 above)
 
 Platform layer = what the system adds to / reuses from EAOP, so the series
 compounds into one platform by Day 29 instead of 30 demos.
@@ -118,8 +166,7 @@ GitHub Actions. Budget ~$100/month, spend tracked, $0 so far.
 ## Publishing rules per channel
 
 - **Reel (YouTube Shorts / Instagram / Threads / Facebook):** the 60s cut,
-  thumbnail template above, caption adapted per channel (Threads ≤500
-  chars), code link in description. Nothing publishes without Adarsh
+  thumbnail template above, caption adapted per channel, code link in description. Nothing publishes without Adarsh
   approving exact final video, thumbnail, title, caption, destination,
   timing.
 - **LinkedIn:** enterprise depth. Short summary + silent animated flow
@@ -129,11 +176,12 @@ GitHub Actions. Budget ~$100/month, spend tracked, $0 so far.
   lists — seasoned developer sharing engineering judgment for recruiters.
   Include honest limitations (e.g. labelled SQLite/Redis equivalents)
   instead of implying more than the code proves.
-- **GitHub:** one repo (`enterprise-ai-systems`), runnable code, README
+- **GitHub:** `adarsh0d/ai-systems` only, platform under `enterprise-ai-systems/`, runnable code, README
   with no short-video framing, architecture diagram, ADR, tests,
   benchmarks where relevant, known limitations. Push before publishing
   any reel that says “code below”.
-- **WhatsApp Status:** out. **TikTok:** only if set up and approved.
+- **WhatsApp:** YouTube link only, when Adarsh asks; never upload the video.
+  **TikTok:** only if set up and approved.
 
 ## Running record (kept in MASTER-PLAN.md)
 

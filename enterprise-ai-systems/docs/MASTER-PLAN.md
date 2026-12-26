@@ -1,9 +1,10 @@
-# Building 30 AI Systems in 60 Seconds — Master Plan (Hybrid)
+# Building 30 AI Systems — Master Plan (Hybrid, revised 2026-12-25)
 
-Public series: **Building 30 AI Systems in 60 Seconds** — each reel a
-standalone, production-grade AI system titled
-`BUILD A "[NAME]" AI IN 60 SECONDS`, business use case first, design,
-code proof (model call shown where relevant), failure/test, conclusion.
+Public series: **Building 30 AI Systems** — each reel a standalone,
+production-grade AI system titled `BUILD A "[NAME]" AI` (add
+`IN 60 SECONDS` only when the complete cut fits), business use case first,
+AI visibly doing business work in a dashboard, design, code typing proof
+(model call shown), failure/test, conclusion.
 Underneath, all 30 run on one connected **Enterprise AI Operations
 Platform (EAOP)**: three enterprise workflows, shared foundation, built
 in public over 30 days. LinkedIn/GitHub carry the enterprise depth.
@@ -48,29 +49,67 @@ labelled limitation.
 | F | Testing | What is tested, what is not, how to run it |
 | G | Acceptance criteria | Measurable, checkable, checked |
 | H | GitHub deliverables | Code, README, diagram, ADR, tests, benchmarks, limitations |
-| I | Video / LinkedIn plan | **60s reel only** (~130–150 words, see below) + LinkedIn angle |
+| I | Video / LinkedIn plan | Complete reel (see below) + LinkedIn angle |
 
-## Reel format — 30 AI systems, 60 seconds each (hybrid, 2026-12-25)
+## Reel format — AI does visible business work (revised 2026-12-25)
 
-Discovery algorithms reward completion; longer cuts underperform, and a
-standalone system title is clearer and more searchable than a challenge
-day. Every reel is **60 seconds hard cap, one standalone production-grade
-system**: business hook 0–5s, design 5–15s, code proof 15–45s (model-call
-code shown where a model is called; prerequisites before it, ingestion
-separate), failure/test 45–55s, conclusion 55–60s. Thumbnail/title:
-`BUILD A "[NAME]" AI IN 60 SECONDS`. Scope is cut, never compressed into
-a rush — complex days are split into single-system days. Depth moves to
-LinkedIn (trade-offs, numbers, limitations, silent flow animation) and
-GitHub (full A–H, ADR). Full hybrid table (system name, business use
-case, design/code proof, failure/test, LinkedIn/GitHub depth, platform
-layer): [30-ai-systems-60-seconds.md](30-ai-systems-60-seconds.md),
-mapped from [60-second-recalibration.md](60-second-recalibration.md).
-Day 1 is reframed as BUILD A "TENANT-SAFE LOAN VAULT" AI IN 60 SECONDS
-(loan file, not invoice — invoice already published); its earlier 60s
-tenant-wall script (`videos/day-01/script-60s.md`) and 2:30 cut are
-retained as assets only, not the reel.
+Complete over a forced 60 seconds: recent 94-105s cuts were better.
+Business hook, design, dashboard in use interleaved with code typing,
+model-call code, prerequisites in run order, ingestion shown separately,
+failure/test, conclusion. Narration synced per sentence to highlighted
+code. No patronising lines. Scope is narrowed to one claim proved
+completely, never compressed by skipping. Depth moves to LinkedIn/GitHub.
 
-## 30-day roadmap
+## Adopted next 7 AI systems (2026-12-25, supersedes foundation-first sequence)
+
+Every video: **AI visibly does business work** in a dashboard, interleaved
+with code typing, narration synced per sentence. Foundation (auth, tenant
+isolation, ingestion, PII, idempotency) runs underneath and is shown in code
+where it matters, never as the headline. No patronising lines (no "FastAPI
+is only the server", no "no model call yet"). Complete cuts over a forced
+60 seconds: drop "60 SECONDS" from title/thumbnail when longer, never skip
+the model call or prerequisites. Code always in `adarsh0d/ai-systems` only
+(`enterprise-ai-systems/` folder), pushed before publishing. WhatsApp gets
+the YouTube link only, when Adarsh asks — never the video file.
+
+Already done, do not remake: Invoice Validator, Support Agent,
+Tenant-Safe Loan Vault, Loan Document Checker. Session-Guarded Account
+stays unpublished as supporting code.
+
+1. **Loan Review Copilot** — underwriter opens Priya's flagged file; model
+   summarises evidence (payslip vs declared income, name mismatch, missing
+   bank statement) into a review brief with source citations; deterministic
+   policy code produces the checklist outcome; human approves next step.
+   Shows model-call code, citation grounding, policy-as-code, audit trail.
+2. **Refund Approval Agent** — customer asks for a $129 refund; model
+   proposes via typed tool call; backend validates ownership/policy; human
+   approves the exact payload before money moves.
+3. **Policy Search with Citations** — retrieval over ingested policies
+   (shown separately), model answers only from retrieved chunks with
+   citations; no source means "not found", never a guess.
+4. **Payment Reconciliation Exceptions** — 99 invoices match by rules; the
+   mismatch lands in an exception queue where the model explains likely
+   cause from evidence and drafts follow-up. Rules match, model explains.
+5. **Structured Memory Support Case** — customer changes refund to
+   replacement; canonical case state updates and cannot be overridden by
+   chat summary; model replies from verified facts.
+6. **Exactly-Once Payment Agent** — crash/retry must not ship twice;
+   idempotency key claimed before execution, payload fingerprint, result
+   replay, visible order dashboard, crash injected live.
+7. **LLM Cost Gateway** — one tenant burns model budget; per-tenant quota
+   before the model call, cheaper-model fallback, cost dashboard in plain
+   dollars, real cost numbers only.
+
+Removed as headlines: Days 2-3 foundation videos and zero-model Day 5;
+their code remains platform support. Old loan intake/verifier (Days 15-16)
+are covered by the Loan Document Checker, replaced by Loan Review Copilot.
+Eval gates, PII redaction, observability and deployment stay as evidence
+inside each system and on GitHub/LinkedIn, not standalone reels, until a
+business workflow makes them visible. Public numbering stays off videos;
+internal order is simply "next system".
+
+## 30-day roadmap (platform underneath; next-7 above is the video order)
+
 
 Public titles are the standalone system names in
 [30-ai-systems-60-seconds.md](30-ai-systems-60-seconds.md); the phases
@@ -80,10 +119,10 @@ is recorded in the running record below.
 
 ### Week 1 — Foundation (Days 1–7)
 - **Day 1 — Multi-tenant architecture foundation** ✅ built (this repo state)
-- Day 2 — Identity hardening: OIDC-ready auth boundary, refresh/revocation, rate limits
-- Day 3 — Ingestion service: document upload to object storage, virus/type checks, idempotency
+- Day 2 — Identity hardening (supporting code, unpublished): session revocation built
+- Day 3 — Ingestion (supporting code inside Loan Document Checker, not a headline)
 - Day 4 — Invoice extraction v1: schema-first extraction with validation and confidence
-- Day 5 — Deterministic validation rules engine (totals, tax, duplicates) — no LLM
+- Day 5 — Deterministic validation rules (inside systems, not a standalone headline)
 - Day 6 — Reconciliation matching: PO/invoice/payment matching with exception queue
 - Day 7 — Week 1 hardening: evals harness v1, observability (OTel traces), runbook
 
@@ -122,7 +161,9 @@ is recorded in the running record below.
 - Day 1: multi-tenant foundation vertical slice built and tested locally
   (auth, RBAC, tenant isolation, cases CRUD, audit, honest LLM placeholder).
   Tenant-safe loan vault cut published on YouTube 2026-12-25
-  (https://youtube.com/shorts/Qmct3wk2AC4).
+  (https://youtube.com/shorts/Qmct3wk2AC4). Loan Document Checker
+  published 2026-12-25 (https://youtube.com/shorts/8wY4C-EYuoU),
+  code in ai-systems commit f526a1a.
 
 ### Decisions
 - ADR-001: shared-schema multi-tenancy with `tenant_id` from session only;
@@ -134,13 +175,16 @@ is recorded in the running record below.
   invoice/support already published, return only as deeper angles; Day 1
   reframed as tenant-safe loan vault. See
   `docs/30-ai-systems-60-seconds.md`.
+- 2026-12-25: next-7 sequence adopted (Loan Review Copilot first);
+  foundation/zero-model headlines removed, complete cuts over forced 60s,
+  no patronising lines, WhatsApp link only when Adarsh asks.
 - 2026-12-25: GitHub rule — always push to `adarsh0d/ai-systems` only,
   this platform under `enterprise-ai-systems/`. The separate
   `enterprise-ai-systems` repo created earlier is superseded; do not push
   there again.
 
 ### Technical debt (known, deliberate)
-- HMAC session tokens instead of OIDC (Day 2); no refresh/revocation yet.
+- HMAC session tokens instead of OIDC; session revocation built Day 2, refresh rotation pending.
 - `create_all` instead of Alembic migrations (before first shared environment).
 - Case list cache has 30s TTL; invalidation is prefix-delete, not event-driven.
 - Demo users seeded with documented passwords — local only, must be disabled
