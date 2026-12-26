@@ -1,0 +1,29 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: production-rag }
+spec:
+  replicas: 3
+  selector: { matchLabels: { app: production-rag } }
+  template:
+    metadata: { labels: { app: production-rag } }
+    spec:
+      containers:
+        - name: api
+          image: production-rag:latest
+          ports: [{ containerPort: 8000 }]
+          readinessProbe: { httpGet: { path: /health, port: 8000 } }
+          resources: { requests: { cpu: "250m", memory: "512Mi" }, limits: { cpu: "1", memory: "1Gi" } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: production-rag }
+spec: { selector: { app: production-rag }, ports: [{ port: 80, targetPort: 8000 }] }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: production-rag }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: production-rag }
+  minReplicas: 3
+  maxReplicas: 30
+  metrics: [{ type: Resource, resource: { name: cpu, target: { type: Utilization, averageUtilization: 65 } } }]
