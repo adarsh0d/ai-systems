@@ -1,0 +1,4 @@
+replicaCount: 2
+image:
+  repository: loan-rag-application
+  tag: latest

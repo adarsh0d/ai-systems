@@ -1,0 +1,13 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: sqlite:///./loan_rag.db
+      POLICY_DIR: /app/data/policies
+      DEMO_TENANT_ID: demo-bank
+    volumes:
+      - appdata:/app/data
+volumes:
+  appdata:
