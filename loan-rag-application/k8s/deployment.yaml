@@ -1,3 +1,9 @@
+# Create the optional secret out-of-band (never commit values):
+#   kubectl create secret generic loan-rag-secrets \
+#     --from-literal=OPENROUTER_API_KEY=... \
+#     --from-literal=PRIMARY_MODEL_API_KEY=... \
+#     --from-literal=AUTH_JWT_SECRET=...
+# All secret refs are optional: without them the app runs offline/demo.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -17,10 +23,46 @@ spec:
           env:
             - {name: POLICY_DIR, value: /app/data/policies}
             - {name: DEMO_TENANT_ID, value: demo-bank}
+            - {name: OPENROUTER_MODEL, value: ""}
+            - name: OPENROUTER_API_KEY
+              valueFrom:
+                secretKeyRef: {name: loan-rag-secrets, key: OPENROUTER_API_KEY, optional: true}
+            - name: PRIMARY_MODEL_API_KEY
+              valueFrom:
+                secretKeyRef: {name: loan-rag-secrets, key: PRIMARY_MODEL_API_KEY, optional: true}
+            - name: AUTH_JWT_SECRET
+              valueFrom:
+                secretKeyRef: {name: loan-rag-secrets, key: AUTH_JWT_SECRET, optional: true}
           readinessProbe:
             httpGet: {path: /health/ready, port: 8000}
           livenessProbe:
             httpGet: {path: /health/live, port: 8000}
+          resources:
+            requests: {cpu: 250m, memory: 256Mi}
+            limits: {cpu: "1", memory: 512Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: loan-rag-worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: loan-rag-worker}
+  template:
+    metadata:
+      labels: {app: loan-rag-worker}
+    spec:
+      containers:
+        - name: worker
+          image: loan-rag-application:latest
+          command: ["python", "-m", "app.worker"]
+          env:
+            - {name: POLICY_DIR, value: /app/data/policies}
+            - {name: OPENROUTER_MODEL, value: ""}
+            - name: OPENROUTER_API_KEY
+              valueFrom:
+                secretKeyRef: {name: loan-rag-secrets, key: OPENROUTER_API_KEY, optional: true}
           resources:
             requests: {cpu: 250m, memory: 256Mi}
             limits: {cpu: "1", memory: 512Mi}

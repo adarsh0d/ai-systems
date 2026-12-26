@@ -14,5 +14,45 @@ spec:
         - name: api
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           ports: [{containerPort: 8000}]
+          env:
+            - {name: AUTH_MODE, value: {{ .Values.auth.mode | quote }}}
+            - {name: PRIMARY_MODEL_BASE_URL, value: {{ .Values.model.primaryBaseUrl | quote }}}
+            - {name: PRIMARY_MODEL_NAME, value: {{ .Values.model.primaryModel | quote }}}
+            - {name: OPENROUTER_MODEL, value: {{ .Values.model.openRouterModel | quote }}}
+            - name: OPENROUTER_API_KEY
+              valueFrom:
+                secretKeyRef: {name: {{ .Values.model.existingSecret }}, key: OPENROUTER_API_KEY, optional: true}
+            - name: PRIMARY_MODEL_API_KEY
+              valueFrom:
+                secretKeyRef: {name: {{ .Values.model.existingSecret }}, key: PRIMARY_MODEL_API_KEY, optional: true}
+            - name: AUTH_JWT_SECRET
+              valueFrom:
+                secretKeyRef: {name: {{ .Values.model.existingSecret }}, key: AUTH_JWT_SECRET, optional: true}
           readinessProbe:
             httpGet: {path: /health/ready, port: 8000}
+          livenessProbe:
+            httpGet: {path: /health/live, port: 8000}
+{{- if .Values.worker.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-worker
+spec:
+  replicas: {{ .Values.worker.replicaCount }}
+  selector:
+    matchLabels: {app: {{ .Release.Name }}-worker}
+  template:
+    metadata:
+      labels: {app: {{ .Release.Name }}-worker}
+    spec:
+      containers:
+        - name: worker
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          command: ["python", "-m", "app.worker"]
+          env:
+            - {name: OPENROUTER_MODEL, value: {{ .Values.model.openRouterModel | quote }}}
+            - name: OPENROUTER_API_KEY
+              valueFrom:
+                secretKeyRef: {name: {{ .Values.model.existingSecret }}, key: OPENROUTER_API_KEY, optional: true}
+{{- end }}

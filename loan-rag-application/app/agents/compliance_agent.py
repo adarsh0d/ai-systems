@@ -1,4 +1,4 @@
-from app.domain.models import LoanApplication, AgentFinding
+from app.domain.models import AgentFinding, LoanApplication
 
 
 class ComplianceAgent:

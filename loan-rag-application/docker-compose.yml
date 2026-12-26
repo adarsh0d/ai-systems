@@ -1,13 +1,59 @@
+# Default: API + SQLite volume (offline, no credentials needed).
+# Optional profiles (not run by the test suite):
+#   docker compose --profile postgres up   # Postgres instead of SQLite
+#   docker compose --profile worker up     # DB-polling worker + Redis/Celery deps
+# Model fallback: export OPENROUTER_MODEL and OPENROUTER_API_KEY in your
+# shell before `docker compose up`; values pass through, never committed.
 services:
   api:
     build: .
     ports:
       - "8000:8000"
     environment:
-      DATABASE_URL: sqlite:///./loan_rag.db
+      DATABASE_URL: ${DATABASE_URL:-sqlite:////app/data/loan_rag.db}
       POLICY_DIR: /app/data/policies
       DEMO_TENANT_ID: demo-bank
+      AUTH_MODE: ${AUTH_MODE:-demo}
+      PRIMARY_MODEL_BASE_URL: ${PRIMARY_MODEL_BASE_URL:-}
+      PRIMARY_MODEL_NAME: ${PRIMARY_MODEL_NAME:-}
+      PRIMARY_MODEL_API_KEY: ${PRIMARY_MODEL_API_KEY:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
     volumes:
       - appdata:/app/data
+
+  worker:
+    build: .
+    profiles: ["worker"]
+    command: ["python", "-m", "app.worker"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-sqlite:////app/data/loan_rag.db}
+      POLICY_DIR: /app/data/policies
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+    volumes:
+      - appdata:/app/data
+    depends_on:
+      - api
+
+  postgres:
+    image: postgres:16-alpine
+    profiles: ["postgres"]
+    environment:
+      POSTGRES_DB: loan_rag
+      POSTGRES_USER: loan_rag
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in your shell}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  redis:
+    image: redis:7-alpine
+    profiles: ["worker"]
+    ports:
+      - "6379:6379"
+
 volumes:
   appdata:
+  pgdata:

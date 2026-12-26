@@ -1,6 +1,7 @@
 from enum import Enum
 from typing import Any
-from pydantic import BaseModel, Field, ConfigDict
+
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class WorkflowStatus(str, Enum):
@@ -11,6 +12,7 @@ class WorkflowStatus(str, Enum):
     APPROVED = "approved"
     REJECTED = "rejected"
     FAILED = "failed"
+    DEAD_LETTER = "dead_letter"
 
 
 class LoanApplication(BaseModel):
@@ -53,3 +55,21 @@ class LoanResult(BaseModel):
 class ReviewDecision(BaseModel):
     decision: str = Field(pattern="^(approve|reject|request_information)$")
     reason: str = Field(min_length=3, max_length=2000)
+
+
+class RecoverRequest(BaseModel):
+    """Resume a failed/stale workflow from its last completed checkpoint.
+
+    `from_step` optionally discards checkpoints from that step onward
+    (e.g. after fixing a bad policy document, re-run "policy" and
+    everything downstream). `force` is required to recover a
+    dead-lettered workflow or one still marked processing.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(default="operator recovery", min_length=3, max_length=2000)
+    from_step: str | None = Field(
+        default=None,
+        pattern="^(document|policy|risk|compliance|decision)$",
+    )
+    force: bool = False

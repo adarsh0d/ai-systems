@@ -2,3 +2,15 @@ replicaCount: 2
 image:
   repository: loan-rag-application
   tag: latest
+worker:
+  enabled: true
+  replicaCount: 1
+auth:
+  mode: demo
+model:
+  primaryBaseUrl: ""
+  primaryModel: ""
+  openRouterModel: ""
+  # Name of a pre-created Secret holding OPENROUTER_API_KEY /
+  # PRIMARY_MODEL_API_KEY / AUTH_JWT_SECRET. Values never go in values.yaml.
+  existingSecret: loan-rag-secrets

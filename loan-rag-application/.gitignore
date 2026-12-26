@@ -2,6 +2,8 @@
 *.db
 __pycache__/
 .pytest_cache/
+.ruff_cache/
 .venv/
 dist/
 build/
+*.egg-info/

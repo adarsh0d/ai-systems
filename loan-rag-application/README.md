@@ -1,20 +1,26 @@
-# Loan RAG Application
+# Loan RAG Application — Production-Grade Agent Runtime
 
-A runnable loan-analysis application built from the uploaded Loan Intelligence
-Platform v1, extended into a proper RAG system:
+A runnable loan-analysis application built from the uploaded Loan
+Intelligence Platform v1, extended into a checkpointed agent runtime:
 
-document indicator checks → **hybrid policy RAG with citations** → deterministic
-DTI calculation → compliance checks → human review → audit history.
+document checks → **hybrid policy RAG with citations** → deterministic
+DTI → compliance → decision routing → **human review**, with
+**failure recovery/resume, primary -> OpenRouter secondary model
+fallback, tool safety, hash-chained audit, observability, security,
+human escalation, and an eval gate**.
 
-**No external model and no credential of any kind is required or stored.**
-Embeddings are deterministic hashing vectors and answers are extractive, so
-every answer is traceable to cited policy chunks. Run
-`python scripts/scan_secrets.py` to verify no credential literals exist here.
+Full runtime guide with diagrams: [docs/AGENT_RUNTIME.md](docs/AGENT_RUNTIME.md)
 
-**This is not a lending product or credit decision engine.** Synthetic policy
-content, filename/text document indicators instead of OCR, demo header identity,
-SQLite, FastAPI background tasks. The 40% DTI threshold is illustrative only.
-An automated recommendation never approves a loan; a human reviewer decides.
+**Offline by default. No credential is required, stored, or committed.**
+Embeddings are deterministic hashing vectors and answers are extractive
+unless you configure a model provider via environment variables.
+`python scripts/scan_secrets.py` verifies no credential literals exist.
+
+**This is not a lending product or credit decision engine.** Synthetic
+policy content, filename/text document indicators instead of OCR, demo
+header identity locally (JWT mode available), SQLite by default. The
+40% DTI threshold is illustrative only. An automated recommendation
+never approves a loan; a human reviewer decides.
 
 ## Run locally
 
@@ -23,37 +29,79 @@ python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 python -m scripts.seed_demo_data
 uvicorn app.api.main:app --reload   # http://localhost:8000/docs
+# optional durable worker (DB polling, stale reclaim):
+python -m app.worker
 ```
 
-Demo identity headers (development only; replace with OIDC/JWT in production):
+Demo identity headers (development only; `AUTH_MODE=jwt` for tokens):
 
 - `X-Tenant-ID: demo-bank`
 - `X-User-ID: demo-reviewer`
 - `X-Role: reviewer`
 
+## Failure recovery and resume
+
+Every agent step is checkpointed (status, attempts, input hash, output,
+lease, fencing token). Transient failures retry with backoff; permanent
+failures stop at the failed step with completed work preserved.
+
+```bash
+curl http://localhost:8000/workflows/$ID/checkpoints -H "X-Role: reviewer"
+
+# Resume from the first incomplete step (idempotent)
+curl -X POST http://localhost:8000/workflows/$ID/recover \
+  -H "Content-Type: application/json" -H "X-Role: reviewer" \
+  -H "Idempotency-Key: recover-001" -d '{"reason":"dependency fixed"}'
+
+# Or re-run from a step / force a dead-lettered workflow via /resume
+curl -X POST http://localhost:8000/workflows/$ID/resume \
+  -H "Content-Type: application/json" -H "X-Role: reviewer" \
+  -d '{"reason":"policy corrected","from_step":"policy","force":true}'
+```
+
+Local drill: `ALLOW_FAILURE_INJECTION=true FAIL_ONCE_STEPS=policy`
+fails the policy step once per workflow so you can watch retry/resume.
+
+## OpenRouter secondary fallback model
+
+Generation order: **primary provider -> OpenRouter -> offline
+extractive cited answer**, each provider behind retry + circuit
+breaker. Keys come from the environment only, never the repo:
+
+```bash
+export PRIMARY_MODEL_BASE_URL="https://your-provider.example/v1"  # optional
+export PRIMARY_MODEL_NAME="your-primary-model"                    # optional
+export PRIMARY_MODEL_API_KEY="..."   # secret manager / shell only
+export OPENROUTER_MODEL="provider/model-name"
+export OPENROUTER_API_KEY="..."      # secret manager / shell only
+uvicorn app.api.main:app --reload
+curl http://localhost:8000/admin/model-gateway -H "X-Role: administrator"
+```
+
+Model answers must cite retrieved chunk IDs or they are rejected in
+favour of the extractive answer. See
+[docs/AGENT_RUNTIME.md](docs/AGENT_RUNTIME.md#model-gateway-primary-openrouter-secondary-extractive).
+
 ## RAG endpoints
 
 ```bash
-# Ingest a policy document (chunked, checksummed, versioned, deduplicated)
 curl -X POST http://localhost:8000/rag/documents \
   -H "Content-Type: application/json" -H "X-Tenant-ID: demo-bank" -H "X-Role: reviewer" \
   -d '{"document_id":"policy-v2","title":"Policy v2","text":"Debt to income above 40 percent needs human review."}'
 
-# Query: hybrid BM25 + vector retrieval, tenant/role filter before ranking,
-# cited extractive answer, validated semantic cache
 curl -X POST http://localhost:8000/rag/query \
   -H "Content-Type: application/json" -H "X-Tenant-ID: demo-bank" -H "X-Role: reviewer" \
   -d '{"question":"debt to income review threshold"}'
 
 curl http://localhost:8000/rag/evals -H "X-Tenant-ID: demo-bank" -H "X-Role: reviewer"
+python scripts/run_evals.py   # eval gate, non-zero exit on failure
 ```
 
-Retrieved text is untrusted data: chunks containing instruction-like text
-(prompt injection) are excluded from answers and counted in the response.
-Ingesting a new document version invalidates the answer cache, and cache keys
-include tenant, role, and corpus version, so answers never leak across tenants.
+Retrieved text is untrusted data: prompt-injection chunks are excluded
+and counted. Cache keys include tenant, role, corpus version, and the
+model-config fingerprint, so answers never leak across tenants.
 
-## Loan workflow
+## Loan workflow + human escalation
 
 ```bash
 curl -X POST http://localhost:8000/workflows \
@@ -64,50 +112,75 @@ curl -X POST http://localhost:8000/workflows \
        "requested_loan_amount":20000,
        "documents":["identity.pdf","income-paystub.pdf"],
        "document_text":"identity verified; recent income paystub"}'
-```
 
-Then `GET /workflows/{id}`, `GET /workflows/{id}/audit`,
-`POST /workflows/{id}/resume` with `{"decision":"approve","reason":"..."}`.
+curl "http://localhost:8000/human-tasks?status=open" -H "X-Role: reviewer"
+curl -X POST http://localhost:8000/workflows/$ID/resume \
+  -H "Content-Type: application/json" -H "X-Role: reviewer" \
+  -d '{"decision":"approve","reason":"verified manually"}'
+```
 
 ## Architecture
 
-- **Domain:** Pydantic request, evidence, finding, result models (`extra="forbid"`).
-- **Agents:** document, policy (RAG-backed), risk (deterministic DTI),
-  compliance, decision — separate responsibilities, human approval required.
-- **RAG (`app/rag/service.py`):** paragraph chunking with overlap, checksum
-  versioning + dedupe, BM25 + hashing-vector hybrid retrieval, authorization
-  filter before ranking, injection-chunk exclusion, cited extractive answers,
-  tenant/role/version-validated cache, golden-set recall eval with a gate.
-- **Persistence:** SQLAlchemy workflows, audit records, transactional outbox;
-  idempotency keys with payload-hash conflict detection (409).
-- **Baseline kept:** `app/infrastructure/policy_retriever.py` is the original
-  lexical retriever from the upload, retained for comparison.
+- **Runtime (`app/runtime/`)**: state machine, tool safety gateway,
+  hash-chained audit, observability (trace IDs, JSON logs, metrics,
+  spans), security (RBAC, JWT, redaction, rate limit), human
+  escalation policy/queue, eval suite + gate.
+- **Agents**: document, policy (RAG-backed), risk (deterministic DTI),
+  compliance, decision — tools only through the safety gateway
+  (allowlist, schema, approval for side effects, idempotency, timeout).
+- **RAG (`app/rag/service.py`)**: chunking with overlap, checksum
+  versioning + dedupe, BM25 + hashing-vector hybrid retrieval,
+  authorization filter before ranking, injection exclusion, cited
+  answers, validated cache, model generation with citation validation.
+- **Model gateway (`app/infrastructure/model_gateway.py`)**: primary ->
+  OpenRouter secondary -> extractive, per-provider circuit breakers.
+- **Persistence**: workflows, checkpoints, recovery attempts, audit
+  chain, tool executions, human tasks, eval runs, spans, outbox.
+  Idempotency keys with payload-hash conflict detection (409).
+- **Workers**: DB-polling worker included; Postgres and Redis/Celery
+  are optional adapters/profiles, **not run by the test suite**
+  (honest limits in docs/AGENT_RUNTIME.md).
 
 ## Tests
 
 ```bash
 pip install -e ".[dev]"
-pytest -q
+pytest -q                        # 28 tests incl. 16 failure modes (F01-F16)
 python scripts/scan_secrets.py
+python scripts/run_evals.py
 ```
+
+Failure tests cover transient retry, checkpoint resume without
+re-running completed steps, recovery idempotency/conflict, dead-letter
+force recovery, stale-worker reclaim, from-step invalidation, primary
+outage/429/bad-request handling, circuit breaker open/half-open,
+extractive fallback, uncited-answer rejection, tool denials/timeout,
+audit tamper detection, escalation flow, JWT + rate limiting.
 
 ## Deployment
 
-See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): Docker, Compose, Kubernetes,
-Helm canary, rollback, and the production upgrade path (OIDC, Postgres,
-durable workers, real embeddings/vector DB behind the same interfaces, OCR/PII
-pipeline, observability, legal review).
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): Docker/Compose profiles,
+Kubernetes/Helm with optional Secret refs and worker deployment,
+rollback, and the production upgrade path.
 
 ## API summary
 
 | Method | Route | Purpose |
 | --- | --- | --- |
-| GET | `/health/live`, `/health/ready` | Liveness / readiness |
+| GET | `/health/live`, `/health/ready` | Liveness / readiness + model config |
 | POST | `/rag/documents` | Ingest policy document |
-| POST | `/rag/query` | Cited RAG answer |
-| GET | `/rag/evals` | Golden-set recall + gate |
-| POST | `/workflows` | Submit loan application |
-| GET | `/workflows/{id}` | Workflow + result |
-| POST | `/workflows/{id}/resume` | Human review decision |
-| GET | `/workflows/{id}/audit` | Audit events |
-| GET | `/admin/outbox` | Outbox inspection (administrator) |
+| POST | `/rag/query` | Cited RAG answer (generation metadata) |
+| GET | `/rag/evals` | Eval suite + gate |
+| POST | `/workflows` | Submit loan application (idempotent) |
+| GET | `/workflows/{id}` | Status, attempts, failure info, result |
+| GET | `/workflows/{id}/checkpoints` | Per-step execution state |
+| POST | `/workflows/{id}/recover` | Resume from checkpoints (idempotent) |
+| POST | `/workflows/{id}/resume-failed` | Alias of recover |
+| POST | `/workflows/{id}/resume` | Human decision, or recover body |
+| GET | `/workflows/{id}/audit` + `/audit/verify` | Hash-chained audit |
+| GET | `/workflows/{id}/trace` | Spans + tool executions |
+| GET | `/human-tasks`, POST `/{id}/claim`, `/{id}/resolve` | Escalation queue |
+| GET | `/admin/model-gateway`, `/admin/tools` | Provider/breaker + tool registry |
+| POST | `/admin/workflows/recover-stale` | Reclaim stale processing |
+| POST | `/admin/evals/run`, GET `/admin/outbox` | Evals, outbox |
+| GET | `/metrics` | Prometheus metrics (administrator) |

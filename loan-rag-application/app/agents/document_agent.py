@@ -1,24 +1,33 @@
-from app.domain.models import LoanApplication, AgentFinding
+from app.domain.models import AgentFinding, LoanApplication
 
 
 class DocumentAgent:
-    """Demo document checks. Real PDF extraction/OCR is intentionally an adapter point."""
+    """Demo document checks via the tool gateway. Real PDF extraction/OCR
+    is intentionally an adapter point behind the same tool contract."""
 
-    def run(self, application: LoanApplication) -> AgentFinding:
-        names = " ".join(application.documents).lower()
-        text = application.document_text.lower()
-        has_identity = any(x in names or x in text for x in ("identity", "passport", "driver license"))
-        has_income = any(x in names or x in text for x in ("income", "paystub", "salary", "bank statement"))
-        missing = []
-        if not has_identity:
-            missing.append("identity evidence")
-        if not has_income:
-            missing.append("income evidence")
-        status = "complete" if not missing else "needs_information"
+    def run(self, application: LoanApplication, gateway=None, context=None) -> AgentFinding:
+        if gateway is not None and context is not None:
+            data = gateway.execute(
+                "document_indicator_check",
+                {"documents": application.documents,
+                 "document_text": application.document_text},
+                context,
+                idempotency_key=f"{context.idempotency_prefix}:document_indicator_check",
+            )
+        else:  # direct unit-test use without the runtime
+            from app.runtime.tool_definitions import DocumentCheckIn, _document_check
+            from app.runtime.tools import ToolContext
+            data = _document_check(
+                DocumentCheckIn(documents=application.documents,
+                                document_text=application.document_text),
+                ToolContext(tenant_id="demo-bank", agent="document"),
+            )
+        missing = data["missing"]
         return AgentFinding(
             agent="document",
-            status=status,
-            summary="Required document indicators found." if not missing else "Missing: " + ", ".join(missing),
+            status="complete" if not missing else "needs_information",
+            summary="Required document indicators found." if not missing
+                    else "Missing: " + ", ".join(missing),
             confidence=0.95,
-            data={"identity_present": has_identity, "income_present": has_income, "missing": missing},
+            data=data,
         )
