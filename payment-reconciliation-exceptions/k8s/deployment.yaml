@@ -1,0 +1,22 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: recon}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: recon}}
+  template:
+    metadata: {labels: {app: recon}}
+    spec:
+      containers:
+        - name: app
+          image: payment-reconciliation-exceptions:latest
+          ports: [{containerPort: 8000}]
+          envFrom: [{secretRef: {name: recon-model, optional: true}}]
+          readinessProbe: {httpGet: {path: /healthz, port: 8000}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: recon}
+spec:
+  selector: {app: recon}
+  ports: [{port: 80, targetPort: 8000}]

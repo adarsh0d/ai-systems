@@ -1,0 +1,15 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: recon}
+spec:
+  replicas: {{ .Values.replicas }}
+  selector: {matchLabels: {app: recon}}
+  template:
+    metadata: {labels: {app: recon}}
+    spec:
+      containers:
+        - name: app
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          ports: [{containerPort: 8000}]
+          envFrom: [{secretRef: {name: recon-model, optional: true}}]
+          readinessProbe: {httpGet: {path: /healthz, port: 8000}}

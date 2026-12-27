@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>Payment Reconciliation Exceptions</title>
+<style>body{font-family:system-ui;margin:2rem;background:#f6f7f9;color:#14181d}
+.card{background:#fff;border:1px solid #dfe3ea;border-radius:14px;padding:1rem;margin:.6rem 0}
+button{background:#1452cc;color:#fff;border:0;border-radius:10px;padding:.6rem 1rem;cursor:pointer}
+.kind{font-weight:700}.pending{color:#b4780a}</style></head><body>
+<h1>Payment Reconciliation Exceptions</h1>
+<p>Deterministic matching decides. The model explains with citations. A human approves every adjustment.</p>
+<button onclick="load()">Refresh dashboard</button><div id="summary"></div><div id="list"></div>
+<script>
+async function load(){
+  const d=await (await fetch('/dashboard')).json();
+  document.getElementById('summary').innerHTML=
+    `<div class="card">Matched ${d.summary.matched} · Exceptions ${d.summary.exceptions}
+     · Pending ${d.summary.pending} · At risk $${(d.summary.at_risk_cents/100).toLocaleString()}</div>`;
+  document.getElementById('list').innerHTML=d.exceptions.map(e=>
+    `<div class="card"><span class="kind">${e.kind}</span> — ${e.detail}<br>
+     Proposed: <b>${e.proposed_action}</b> · <span class="pending">${e.status}</span><br>
+     <button onclick="explainExc('${e.exception_id}')">Explain with citations</button>
+     <button onclick="approveExc('${e.exception_id}',${e.version})">Approve adjustment</button>
+     <pre id="x-${e.exception_id}"></pre></div>`).join('');
+}
+async function explainExc(id){
+  const out=await (await fetch(`/exceptions/${id}/explain`,{method:'POST'})).json();
+  document.getElementById('x-'+id).textContent=
+    out.exception.explanation.claims.map(c=>c.text+' ['+c.citation_ids.join(', ')+']').join('\n');
+}
+async function approveExc(id,version){
+  const r=await fetch(`/exceptions/${id}/approve`,{method:'POST',
+    headers:{'Content-Type':'application/json','idempotency-key':'ui-'+id+'-'+version,
+             'x-role':'reviewer'},
+    body:JSON.stringify({exception_version:version,decision:'approve'})});
+  alert(JSON.stringify(await r.json())); load();
+}
+load();
+</script></body></html>

@@ -1,0 +1,2 @@
+image: {repository: payment-reconciliation-exceptions, tag: latest}
+replicas: 2
