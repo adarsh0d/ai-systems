@@ -52,6 +52,13 @@ def evaluate_escalation(findings: list[dict], workflow_status: str) -> dict | No
     if isinstance(dti, (int, float)) and dti > 0.40:
         reasons.append("dti_above_demo_threshold")
         priority = "high"
+    brief = by_agent.get("brief", {})
+    for item in brief.get("data", {}).get("checklist", []):
+        if item.get("status") == "flag":
+            reasons.append(f"checklist_flag:{item.get('rule')}")
+            priority = "high"
+        elif item.get("status") == "missing":
+            reasons.append(f"checklist_missing:{item.get('rule')}")
     compliance = by_agent.get("compliance", {})
     if compliance.get("status") == "needs_information":
         reasons.append("compliance_needs_information")

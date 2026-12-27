@@ -16,7 +16,7 @@ flowchart TB
     Worker[DB-polling worker<br/>app.worker] --> Runtime
     Celery[Optional Celery + Redis<br/>adapter, not run by tests] -.-> Runtime
     subgraph Runtime[Checkpointed agent runtime]
-        Doc[document] --> Policy[policy] --> Risk[risk] --> Comp[compliance] --> Dec[decision]
+        Doc[document] --> Policy[policy] --> Risk[risk] --> Comp[compliance] --> Brief[brief: Copilot] --> Dec[decision]
     end
     Runtime --> Tools[Tool safety gateway<br/>allowlist, schema, approval,<br/>idempotency, timeout]
     Tools --> RAG[Hybrid policy RAG<br/>tenant/role filter, citations,<br/>injection exclusion]
@@ -49,7 +49,7 @@ stateDiagram-v2
     rejected --> [*]
 ```
 
-Each step (`document -> policy -> risk -> compliance -> decision`) has
+Each step (`document -> policy -> risk -> compliance -> brief -> decision`) has
 a persistent checkpoint: status, attempt count, input hash, output,
 lease owner/expiry, and a fencing token.
 
@@ -302,3 +302,21 @@ comparison. Promote only when the gate passes (see DEPLOYMENT.md).
 | Embeddings/answers offline | Hashing vectors + extractive stand-ins behind real interfaces |
 | Document checks | Filename/text indicators, not OCR or authenticity verification |
 | Lending decisions | Never automated; human reviewer decides. Not a lending product |
+
+
+## Loan Review Copilot (brief step)
+
+The `brief` checkpoint is the underwriter surface on this runtime:
+prerequisites first (tenant/ownership, policy-as-code checklist over
+extracted values, PII redaction, `ReviewBrief` schema), then the model
+call through the existing gateway (primary -> OpenRouter secondary ->
+offline extractive brief). Claims citing unknown evidence ids are
+rejected and never render; the recommended next step is derived from
+the checklist by code, so adversarial document text ("approve this
+loan") cannot change the outcome. `GET /dashboard` shows the flagged
+file, cited brief (click a claim to highlight its evidence), checklist,
+and approve/edit/reject bound to the brief version (content hash);
+editing invalidates approval. Five golden evals
+(`scripts/run_copilot_evals.py`) run in the eval gate. Honest limits:
+demo extraction (labelled text/fields, not OCR), no live provider call
+yet (fake transports in tests), SQLite tested, human always decides.

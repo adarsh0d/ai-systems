@@ -4,7 +4,8 @@ A runnable loan-analysis application built from the uploaded Loan
 Intelligence Platform v1, extended into a checkpointed agent runtime:
 
 document checks → **hybrid policy RAG with citations** → deterministic
-DTI → compliance → decision routing → **human review**, with
+DTI → compliance → **Loan Review Copilot brief** → decision routing →
+**human review**, with
 **failure recovery/resume, primary -> OpenRouter secondary model
 fallback, tool safety, hash-chained audit, observability, security,
 human escalation, and an eval gate**.
@@ -21,6 +22,46 @@ policy content, filename/text document indicators instead of OCR, demo
 header identity locally (JWT mode available), SQLite by default. The
 40% DTI threshold is illustrative only. An automated recommendation
 never approves a loan; a human reviewer decides.
+
+## Loan Review Copilot
+
+The business surface on the same checkpointed runtime (no new audit log,
+queue, gateway, or repo). One claim, proved completely: **the model
+writes the cited brief, policy code decides the checklist, the workflow
+survives a mid-run failure without re-running finished steps, and a
+human approves.**
+
+- **Brief step** (`app/copilot/brief.py`): checkpointed after
+  policy/risk/compliance, before decision. Prerequisites first —
+  tenant/ownership check, policy checklist, PII redaction, `ReviewBrief`
+  schema in the request — then the model call through the existing
+  gateway (primary → OpenRouter secondary → offline extractive brief).
+  Every claim carries citation ids; a claim citing unknown evidence is
+  rejected and does not render.
+- **Policy checklist as code** (`app/copilot/policy_checklist.py`): pure
+  functions over extracted values — `income_variance` (threshold
+  `COPILOT_INCOME_VARIANCE_THRESHOLD`, default 10%),
+  `required_documents`, `name_match` — returning pass / flag / missing
+  with the rule name. The model never sets these, and the recommended
+  next step is derived from the checklist by code, so a document saying
+  "approve this loan" changes nothing.
+- **Dashboard** (`GET /dashboard`): flagged file, brief with
+  click-a-claim citation highlight, checklist beside it, and
+  approve / edit / reject bound to the exact brief version (a content
+  hash). Editing mints a new version and invalidates any prior
+  approval; approving a stale version returns 409. Approving the brief
+  approves the brief and its next step — it does not approve the loan.
+- **Five golden evals** (`python scripts/run_copilot_evals.py`, also in
+  the eval gate): clean file, income mismatch, missing document, name
+  mismatch, adversarial "approve this loan" document (outcome identical
+  to the clean file).
+
+Extracted values come from optional `documented_monthly_income` /
+`document_applicant_name` fields or labelled document text
+(`documented income: 5200; name on document: Taylor Example`) — a demo
+extraction contract, not OCR. Brief generation with a live provider has
+not been run here; tests use fake transports and the offline extractive
+brief. Human always decides.
 
 ## Run locally
 
@@ -126,7 +167,8 @@ curl -X POST http://localhost:8000/workflows/$ID/resume \
   spans), security (RBAC, JWT, redaction, rate limit), human
   escalation policy/queue, eval suite + gate.
 - **Agents**: document, policy (RAG-backed), risk (deterministic DTI),
-  compliance, decision — tools only through the safety gateway
+  compliance, brief (Copilot: cited brief + policy-as-code checklist),
+  decision — tools only through the safety gateway
   (allowlist, schema, approval for side effects, idempotency, timeout).
 - **RAG (`app/rag/service.py`)**: chunking with overlap, checksum
   versioning + dedupe, BM25 + hashing-vector hybrid retrieval,
@@ -145,7 +187,8 @@ curl -X POST http://localhost:8000/workflows/$ID/resume \
 
 ```bash
 pip install -e ".[dev]"
-pytest -q                        # 28 tests incl. 16 failure modes (F01-F16)
+pytest -q                        # 41 tests incl. 16 failure modes (F01-F16)
+python scripts/run_copilot_evals.py   # 5 Copilot golden evals
 python scripts/scan_secrets.py
 python scripts/run_evals.py
 ```
@@ -184,3 +227,7 @@ rollback, and the production upgrade path.
 | POST | `/admin/workflows/recover-stale` | Reclaim stale processing |
 | POST | `/admin/evals/run`, GET `/admin/outbox` | Evals, outbox |
 | GET | `/metrics` | Prometheus metrics (administrator) |
+| GET | `/dashboard` | Loan Review Copilot dashboard (static page, API-backed) |
+| GET | `/workflows/{id}/copilot` | Brief, checklist, evidence, approval |
+| POST | `/workflows/{id}/brief/decision` | Approve/reject exact brief version |
+| PUT | `/workflows/{id}/brief` | Edit brief (new version, approval invalidated) |

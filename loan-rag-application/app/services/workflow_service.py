@@ -1,7 +1,9 @@
 """Checkpointed agent workflow execution with failure recovery and resume.
 
 Execution model:
-- Steps run in order: document -> policy -> risk -> compliance -> decision.
+- Steps run in order: document -> policy -> risk -> compliance -> brief
+  -> decision. The brief step is the Loan Review Copilot surface: cited
+  brief + policy-as-code checklist (see app/copilot/).
 - Each step has a persistent checkpoint (status, attempts, input hash,
   output, lease + fencing token). Completed checkpoints are reused on
   resume, so finished agents never re-run; a checkpoint is only reused
@@ -33,12 +35,15 @@ from app.agents.decision_agent import DecisionAgent
 from app.agents.document_agent import DocumentAgent
 from app.agents.policy_agent import PolicyAgent
 from app.agents.risk_agent import RiskAgent
+from app.copilot.brief import BriefAgent, brief_version, validate_claims
 from app.core.config import ReliabilitySettings
 from app.domain.models import (
     AgentFinding,
+    ChecklistItem,
     LoanApplication,
     LoanResult,
     RecoverRequest,
+    ReviewBrief,
     WorkflowStatus,
 )
 from app.infrastructure.database import (
@@ -60,13 +65,15 @@ from app.runtime.state_machine import validate_transition
 from app.runtime.tool_definitions import build_tool_gateway
 from app.runtime.tools import ToolContext
 
-STEPS = ["document", "policy", "risk", "compliance", "decision"]
+STEPS = ["document", "policy", "risk", "compliance", "brief", "decision"]
 DEPENDENCIES = {
     "document": [],
     "policy": [],
     "risk": [],
     "compliance": ["document"],
-    "decision": ["document", "policy", "risk", "compliance"],
+    # Brief after policy (and risk/compliance evidence), before decision.
+    "brief": ["document", "policy", "risk", "compliance"],
+    "decision": ["document", "policy", "risk", "compliance", "brief"],
 }
 
 
@@ -101,6 +108,8 @@ class WorkflowService:
         self.risk = agents.get("risk", RiskAgent())
         self.compliance = agents.get("compliance", ComplianceAgent())
         self.decision = agents.get("decision", DecisionAgent())
+        # Same gateway as RAG: primary -> OpenRouter -> extractive.
+        self.brief = agents.get("brief", BriefAgent(gateway=self.rag.gateway))
         retry_kwargs = {"sleep": sleep} if sleep is not None else {}
         self._retry = RetryPolicy(
             max_attempts=self.settings.agent_max_attempts,
@@ -190,6 +199,10 @@ class WorkflowService:
             return self.risk.run(application, gateway=self.tools, context=context)
         if step == "compliance":
             return self.compliance.run(application, findings["document"])
+        if step == "brief":
+            return self.brief.run(
+                application, findings, tenant_id=tenant_id,
+                workflow_tenant_id=tenant_id)
         if step == "decision":
             return self.decision.run([findings[name] for name in DEPENDENCIES["decision"]])
         raise ValueError(f"Unknown step {step}")
@@ -376,6 +389,16 @@ class WorkflowService:
             findings=ordered,
             recommendation=decision.summary,
             approval_required=True,
+            copilot={
+                "brief": findings["brief"].data["brief"],
+                "brief_version": findings["brief"].data["brief_version"],
+                "checklist": findings["brief"].data["checklist"],
+                "evidence": findings["brief"].data["evidence"],
+                "generation": findings["brief"].data["generation"],
+                "rejected_claims": findings["brief"].data["rejected_claims"],
+                "approval": None,
+                "edits": [],
+            },
         )
         with SessionLocal.begin() as session:
             record = session.get(WorkflowRecord, workflow_id)
@@ -656,6 +679,125 @@ class WorkflowService:
                 task.resolved_at = _now()
                 task.updated_at = _now()
             return record
+
+
+    # -- Loan Review Copilot brief approval ------------------------------
+    def _copilot_record(self, session, workflow_id, tenant_id):
+        record = session.execute(
+            select(WorkflowRecord).where(
+                WorkflowRecord.id == workflow_id,
+                WorkflowRecord.tenant_id == tenant_id,
+            )
+        ).scalar_one_or_none()
+        if record is None:
+            return None, None
+        copilot = (record.result_payload or {}).get("copilot")
+        return record, copilot
+
+    def get_copilot(self, workflow_id: str, tenant_id: str):
+        """Brief + checklist + evidence + approval, tenant-scoped."""
+        with SessionLocal() as session:
+            record, copilot = self._copilot_record(
+                session, workflow_id, tenant_id)
+            if record is None:
+                return None
+            return {"workflow_id": record.id,
+                    "application_id": record.application_id,
+                    "status": record.status, "copilot": copilot}
+
+    def decide_brief(self, workflow_id, tenant_id, actor_id, decision,
+                     brief_version_value, reason):
+        """Approve/reject the exact brief version shown to the reviewer.
+
+        This approves the brief and its recommended next step; it does
+        not approve the loan (the existing human review decision does).
+        A stale version is a conflict, never a silent approval.
+        """
+        if decision not in {"approve", "reject"}:
+            raise ValueError("Unsupported brief decision")
+        with SessionLocal.begin() as session:
+            record, copilot = self._copilot_record(
+                session, workflow_id, tenant_id)
+            if record is None:
+                return None
+            if not copilot:
+                raise ValueError("No review brief exists for this workflow yet")
+            if brief_version_value != copilot["brief_version"]:
+                raise ValueError(
+                    "Brief version mismatch: the brief changed since it "
+                    "was shown; reload before deciding.")
+            approval = {
+                "decision": decision,
+                "brief_version": copilot["brief_version"],
+                "actor_id": actor_id, "reason": reason,
+                "decided_at": _now().isoformat(),
+            }
+            payload = dict(record.result_payload)
+            payload["copilot"] = {**copilot, "approval": approval}
+            record.result_payload = payload
+            record.updated_at = _now()
+            append_audit(session, workflow_id, tenant_id, actor_id,
+                         f"brief.{decision}d" if decision == "approve"
+                         else "brief.rejected",
+                         {"brief_version": copilot["brief_version"],
+                          "recommended_next_step":
+                              copilot["brief"]["recommended_next_step"],
+                          "reason": reason})
+            return {"workflow_id": workflow_id, "approval": approval}
+
+    def edit_brief(self, workflow_id, tenant_id, actor_id,
+                   expected_version, claims, risks, recommended_next_step):
+        """Edit the brief: citations re-validated, new version minted,
+        any prior approval invalidated (approval binds to a version)."""
+        with SessionLocal.begin() as session:
+            record, copilot = self._copilot_record(
+                session, workflow_id, tenant_id)
+            if record is None:
+                return None
+            if not copilot:
+                raise ValueError("No review brief exists for this workflow yet")
+            if expected_version != copilot["brief_version"]:
+                raise ValueError(
+                    "Brief version mismatch: reload before editing.")
+            valid_ids = {e["citation_id"] for e in copilot["evidence"]}
+            kept, rejected = validate_claims(claims, valid_ids)
+            if rejected or not kept:
+                raise ValueError(
+                    "Edited brief contains a claim without a valid "
+                    "citation; uncited claims do not render.")
+            checklist = [ChecklistItem.model_validate(item)
+                         for item in copilot["checklist"]]
+            brief = ReviewBrief(
+                claims=kept, risks=risks,
+                recommended_next_step=recommended_next_step)
+            brief = brief.model_copy(
+                update={"version": brief_version(brief, checklist)})
+            previous_approval = copilot.get("approval")
+            edits = list(copilot.get("edits", [])) + [{
+                "actor_id": actor_id,
+                "from_version": copilot["brief_version"],
+                "to_version": brief.version,
+                "invalidated_approval": bool(previous_approval),
+                "edited_at": _now().isoformat(),
+            }]
+            payload = dict(record.result_payload)
+            payload["copilot"] = {
+                **copilot, "brief": brief.model_dump(mode="json"),
+                "brief_version": brief.version,
+                "approval": None,  # edit invalidates prior approval
+                "edits": edits,
+            }
+            record.result_payload = payload
+            record.updated_at = _now()
+            append_audit(session, workflow_id, tenant_id, actor_id,
+                         "brief.edited",
+                         {"from_version": copilot["brief_version"],
+                          "to_version": brief.version,
+                          "invalidated_approval": bool(previous_approval)})
+            return {"workflow_id": workflow_id,
+                    "brief_version": brief.version,
+                    "approval": None,
+                    "invalidated_approval": bool(previous_approval)}
 
     def audit(self, workflow_id: str, tenant_id: str):
         with SessionLocal() as session:

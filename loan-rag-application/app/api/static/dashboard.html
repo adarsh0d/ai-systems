@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loan Review Copilot</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 1100px;
+         padding: 0 1rem; color: #17202a; background: #f7f8fa; }
+  h1 { font-size: 1.5rem; } .sub { color: #5d6d7e; }
+  .row { display: flex; gap: .5rem; flex-wrap: wrap; margin: 1rem 0; }
+  input, textarea { padding: .5rem; border: 1px solid #b6bfc9; border-radius: 6px; }
+  input { flex: 1; min-width: 220px; } textarea { width: 100%; min-height: 4rem; }
+  button { padding: .5rem 1rem; border: 0; border-radius: 6px; cursor: pointer;
+           background: #1a5276; color: #fff; }
+  button.secondary { background: #5d6d7e; } button.danger { background: #922b21; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 1rem; }
+  @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: #fff; border: 1px solid #dfe4ea; border-radius: 10px;
+          padding: 1rem; margin-bottom: 1rem; }
+  .claim { cursor: pointer; padding: .6rem; border-radius: 6px; }
+  .claim:hover, .claim.active { background: #ebf5fb; }
+  .cite { color: #1a5276; font-size: .8rem; font-weight: 600; }
+  .evidence { padding: .6rem; border-left: 3px solid #dfe4ea; margin: .4rem 0; }
+  .evidence.highlight { background: #fef9e7; border-left-color: #f39c12; }
+  .pass { color: #1e8449; } .flag { color: #b7950b; } .missing { color: #922b21; }
+  .badge { font-weight: 700; text-transform: uppercase; font-size: .75rem; }
+  #message { white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Loan Review Copilot</h1>
+<p class="sub">The model writes the cited brief. Policy code decides the checklist.
+A human approves the exact brief version. Approving the brief does not approve the loan.</p>
+
+<div class="row">
+  <input id="workflowId" placeholder="Workflow ID">
+  <button id="loadBtn">Load flagged file</button>
+  <button id="demoBtn" class="secondary">Submit flagged demo file</button>
+</div>
+<p id="message" role="status"></p>
+
+<div class="grid">
+  <section>
+    <div class="card">
+      <h2>Review brief <span class="cite" id="briefVersion"></span></h2>
+      <div id="claims"><p class="sub">Load a workflow to see its brief.
+        Click a claim to highlight its cited evidence.</p></div>
+      <h3>Risks</h3><ul id="risks"></ul>
+      <p>Recommended next step: <strong id="nextStep">-</strong></p>
+      <p id="approvalState" class="sub"></p>
+      <div class="row">
+        <button id="approveBtn" disabled>Approve brief version</button>
+        <button id="rejectBtn" class="danger" disabled>Reject brief</button>
+      </div>
+      <h3>Edit brief (invalidates approval)</h3>
+      <textarea id="editText" placeholder="Edited text for the first claim"></textarea>
+      <div class="row"><button id="editBtn" class="secondary" disabled>Save edit</button></div>
+    </div>
+  </section>
+  <section>
+    <div class="card"><h2>Policy checklist (code)</h2><div id="checklist"></div></div>
+    <div class="card"><h2>Evidence</h2><div id="evidence"></div></div>
+  </section>
+</div>
+
+<script>
+const headers = {"Content-Type": "application/json", "X-Tenant-ID": "demo-bank",
+                 "X-User-ID": "demo-reviewer", "X-Role": "reviewer"};
+let current = null;  // {workflow_id, copilot}
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g,
+  c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function say(text) { $("message").textContent = text; }
+
+async function api(path, options = {}) {
+  const res = await fetch(path, {headers, ...options});
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.detail || ("HTTP " + res.status));
+  return body;
+}
+
+function render(data) {
+  current = data;
+  const copilot = data.copilot;
+  if (!copilot) { say("Workflow " + data.workflow_id + " has no brief yet (status: "
+                       + data.status + ")."); return; }
+  const brief = copilot.brief;
+  $("briefVersion").textContent = "version " + copilot.brief_version
+    + " · " + (copilot.generation.provider || "extractive");
+  $("claims").innerHTML = brief.claims.map((claim, i) =>
+    `<div class="claim" data-claim="${i}" tabindex="0">${esc(claim.text)}
+       <span class="cite">[${claim.citation_ids.map(esc).join(", ")}]</span></div>`
+  ).join("");
+  $("risks").innerHTML = brief.risks.length
+    ? brief.risks.map(r => `<li>${esc(r)}</li>`).join("")
+    : "<li>No risks flagged.</li>";
+  $("nextStep").textContent = brief.recommended_next_step;
+  $("approvalState").textContent = copilot.approval
+    ? `Brief ${copilot.approval.decision}d by ${copilot.approval.actor_id} `
+      + `at version ${copilot.approval.brief_version}.`
+    : "No approval recorded for this brief version.";
+  $("checklist").innerHTML = copilot.checklist.map(item =>
+    `<p><span class="badge ${esc(item.status)}">${esc(item.status)}</span>
+       <strong>${esc(item.rule)}</strong><br>${esc(item.detail)}</p>`).join("");
+  $("evidence").innerHTML = copilot.evidence.map(ev =>
+    `<div class="evidence" id="ev-${CSS.escape(ev.citation_id)}">
+       <span class="cite">${esc(ev.citation_id)}</span> (${esc(ev.source)})<br>
+       ${esc(ev.text)}</div>`).join("");
+  document.querySelectorAll(".claim").forEach(el => {
+    el.addEventListener("click", () => highlight(Number(el.dataset.claim)));
+  });
+  for (const id of ["approveBtn", "rejectBtn", "editBtn"]) $(id).disabled = false;
+  $("editText").value = brief.claims[0] ? brief.claims[0].text : "";
+  const flags = copilot.checklist.filter(i => i.status !== "pass")
+    .map(i => i.rule + "=" + i.status).join(", ");
+  say("Flagged file " + data.application_id + " (" + data.status + ")"
+      + (flags ? " — " + flags : " — checklist clean") + ".");
+}
+
+function highlight(claimIndex) {
+  document.querySelectorAll(".claim").forEach((el, i) =>
+    el.classList.toggle("active", i === claimIndex));
+  document.querySelectorAll(".evidence").forEach(el =>
+    el.classList.remove("highlight"));
+  for (const citationId of current.copilot.brief.claims[claimIndex].citation_ids) {
+    const target = document.getElementById("ev-" + CSS.escape(citationId));
+    if (target) { target.classList.add("highlight");
+                  target.scrollIntoView({block: "nearest"}); }
+  }
+}
+
+async function load(workflowId) {
+  render(await api("/workflows/" + encodeURIComponent(workflowId) + "/copilot"));
+}
+
+$("loadBtn").addEventListener("click", async () => {
+  try { await load($("workflowId").value.trim()); }
+  catch (e) { say("Load failed: " + e.message); }
+});
+
+$("demoBtn").addEventListener("click", async () => {
+  try {
+    const submitted = await api("/workflows", {method: "POST",
+      headers: {...headers, "Idempotency-Key": "dashboard-" + Date.now()},
+      body: JSON.stringify({
+        application_id: "demo-flagged-001", applicant_name: "Taylor Example",
+        monthly_income: 8000, monthly_obligations: 1800,
+        requested_loan_amount: 20000,
+        documents: ["identity.pdf", "income-paystub.pdf"],
+        document_text: "identity verified; recent income paystub",
+        documented_monthly_income: 5200,
+        document_applicant_name: "Jordan Other"})});
+    $("workflowId").value = submitted.workflow_id;
+    await load(submitted.workflow_id);
+  } catch (e) { say("Demo submit failed: " + e.message); }
+});
+
+async function decide(decision) {
+  try {
+    await api(`/workflows/${current.workflow_id}/brief/decision`,
+      {method: "POST", body: JSON.stringify({
+        decision, brief_version: current.copilot.brief_version,
+        reason: "reviewed in dashboard"})});
+    await load(current.workflow_id);
+  } catch (e) { say("Decision failed: " + e.message); }
+}
+$("approveBtn").addEventListener("click", () => decide("approve"));
+$("rejectBtn").addEventListener("click", () => decide("reject"));
+
+$("editBtn").addEventListener("click", async () => {
+  try {
+    const brief = current.copilot.brief;
+    const claims = brief.claims.map((claim, i) =>
+      i === 0 ? {...claim, text: $("editText").value} : claim);
+    const result = await api(`/workflows/${current.workflow_id}/brief`,
+      {method: "PUT", body: JSON.stringify({
+        brief_version: current.copilot.brief_version, claims,
+        risks: brief.risks,
+        recommended_next_step: brief.recommended_next_step})});
+    await load(current.workflow_id);
+    say("Brief edited to version " + result.brief_version
+        + (result.invalidated_approval
+           ? "; prior approval invalidated." : "."));
+  } catch (e) { say("Edit failed: " + e.message); }
+});
+</script>
+</body>
+</html>

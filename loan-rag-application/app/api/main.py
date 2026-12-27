@@ -11,6 +11,7 @@ from __future__ import annotations
 import time
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from pathlib import Path
 
 from fastapi import (
     BackgroundTasks,
@@ -21,12 +22,18 @@ from fastapi import (
     HTTPException,
     Request,
 )
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from pydantic import ValidationError
 from sqlalchemy import select
 
 from app.core.config import DEMO_TENANT_ID, SecuritySettings
-from app.domain.models import LoanApplication, RecoverRequest, ReviewDecision
+from app.domain.models import (
+    BriefDecisionRequest,
+    BriefEditRequest,
+    LoanApplication,
+    RecoverRequest,
+    ReviewDecision,
+)
 from app.infrastructure.database import (
     HumanTaskRecord,
     OutboxRecord,
@@ -316,6 +323,62 @@ def get_trace(workflow_id: str, user=Depends(principal)):
                  "side_effect": t.side_effect, "duration_ms": t.duration_ms,
                  "error_type": t.error_type} for t in tools],
         }
+
+
+
+# -- Loan Review Copilot dashboard -----------------------------------------
+_DASHBOARD_HTML = Path(__file__).parent / "static" / "dashboard.html"
+
+
+@app.get("/dashboard", response_class=HTMLResponse)
+def dashboard():
+    """Flagged file, cited brief, checklist, approve/edit/reject.
+
+    The page itself is static; every data call goes through the
+    authenticated, tenant-scoped API below."""
+    return HTMLResponse(_DASHBOARD_HTML.read_text(encoding="utf-8"))
+
+
+@app.get("/workflows/{workflow_id}/copilot")
+def get_copilot(workflow_id: str, user=Depends(principal)):
+    require(user, "workflow:read")
+    result = service.get_copilot(workflow_id, user["tenant_id"])
+    if not result:
+        raise HTTPException(status_code=404, detail="Workflow not found")
+    return result
+
+
+@app.post("/workflows/{workflow_id}/brief/decision")
+def decide_brief(workflow_id: str, body: BriefDecisionRequest,
+                 user=Depends(principal)):
+    """Approve/reject the exact brief version; stale version -> 409."""
+    require(user, "workflow:review")
+    try:
+        result = service.decide_brief(
+            workflow_id, user["tenant_id"], user["user_id"],
+            body.decision, body.brief_version, body.reason)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    if not result:
+        raise HTTPException(status_code=404, detail="Workflow not found")
+    return result
+
+
+@app.put("/workflows/{workflow_id}/brief")
+def edit_brief(workflow_id: str, body: BriefEditRequest,
+               user=Depends(principal)):
+    """Edit the brief; new version, prior approval invalidated."""
+    require(user, "workflow:review")
+    try:
+        result = service.edit_brief(
+            workflow_id, user["tenant_id"], user["user_id"],
+            body.brief_version, body.claims, body.risks,
+            body.recommended_next_step)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    if not result:
+        raise HTTPException(status_code=404, detail="Workflow not found")
+    return result
 
 
 # -- human escalation -------------------------------------------------------

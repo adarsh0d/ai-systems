@@ -93,8 +93,12 @@ def run_eval_suite(rag: LoanRagService, tenant_id: str = "demo-bank",
         "tenant_isolation": 0.0 if other_tenant["grounded"] else 1.0,
         "role_filter": 0.0 if applicant["grounded"] else 1.0,
     }
+    from app.copilot.golden_evals import run_golden_evals
+    copilot_golden = run_golden_evals()
     failures = [name for name, threshold in THRESHOLDS.items()
                 if computed[name] < threshold]
+    if not copilot_golden["gate_passed"]:
+        failures.append("copilot_golden_evals")
     gate_passed = not failures
     result = {
         "dataset_version": DATASET_VERSION,
@@ -107,6 +111,7 @@ def run_eval_suite(rag: LoanRagService, tenant_id: str = "demo-bank",
         "gate_passed": gate_passed,
         "model_fingerprint": rag.gateway.settings.fingerprint(),
         "generation_provider": rag.gateway.status()["fallback_order"],
+        "copilot_golden_evals": copilot_golden,
     }
     if persist:
         with SessionLocal.begin() as session:

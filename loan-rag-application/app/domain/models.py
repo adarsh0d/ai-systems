@@ -24,6 +24,11 @@ class LoanApplication(BaseModel):
     requested_loan_amount: float = Field(gt=0)
     documents: list[str] = Field(default_factory=list)
     document_text: str = Field(default="", max_length=20000)
+    # Optional extracted values (demo extraction contract). When absent,
+    # labelled patterns in document_text are used, e.g.
+    # "documented income: 5200; name on document: Taylor Example".
+    documented_monthly_income: float | None = Field(default=None, gt=0)
+    document_applicant_name: str | None = Field(default=None, max_length=200)
 
 
 class Evidence(BaseModel):
@@ -42,6 +47,63 @@ class AgentFinding(BaseModel):
     data: dict[str, Any] = Field(default_factory=dict)
 
 
+class ChecklistItem(BaseModel):
+    """One policy-as-code rule outcome. Set by pure functions only."""
+
+    model_config = ConfigDict(extra="forbid")
+    rule: str
+    status: str = Field(pattern="^(pass|flag|missing)$")
+    detail: str
+    observed: Any = None
+    expected: Any = None
+
+
+class BriefClaim(BaseModel):
+    """One brief claim. A claim without citation ids is invalid schema,
+    and a claim citing unknown evidence is rejected before rendering."""
+
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=3, max_length=1000)
+    citation_ids: list[str] = Field(min_length=1, max_length=10)
+
+
+class ReviewBrief(BaseModel):
+    """The underwriter brief. The model (or offline extractive builder)
+    writes claims/risks; code validates citations and derives the
+    recommended next step from the checklist, never from document text.
+    `version` is a content hash: approval binds to this exact version,
+    and any edit produces a new version and invalidates approval."""
+
+    model_config = ConfigDict(extra="forbid")
+    claims: list[BriefClaim] = Field(min_length=1, max_length=20)
+    risks: list[str] = Field(default_factory=list, max_length=20)
+    recommended_next_step: str = Field(
+        pattern="^(human_review|verify_flagged_items|request_information)$")
+    version: str = ""
+
+
+class BriefDecisionRequest(BaseModel):
+    """Approve/reject the exact brief version the reviewer is looking at."""
+
+    model_config = ConfigDict(extra="forbid")
+    decision: str = Field(pattern="^(approve|reject)$")
+    brief_version: str = Field(min_length=1, max_length=100)
+    reason: str = Field(default="reviewed in dashboard",
+                        min_length=3, max_length=2000)
+
+
+class BriefEditRequest(BaseModel):
+    """Edit brief content. Citations are re-validated against the same
+    evidence catalog; editing invalidates any prior approval."""
+
+    model_config = ConfigDict(extra="forbid")
+    brief_version: str = Field(min_length=1, max_length=100)
+    claims: list[BriefClaim] = Field(min_length=1, max_length=20)
+    risks: list[str] = Field(default_factory=list, max_length=20)
+    recommended_next_step: str = Field(
+        pattern="^(human_review|verify_flagged_items|request_information)$")
+
+
 class LoanResult(BaseModel):
     workflow_id: str
     application_id: str
@@ -50,6 +112,8 @@ class LoanResult(BaseModel):
     findings: list[AgentFinding] = Field(default_factory=list)
     recommendation: str
     approval_required: bool = True
+    # Loan Review Copilot surface: brief, checklist, evidence, approval.
+    copilot: dict[str, Any] | None = None
 
 
 class ReviewDecision(BaseModel):
@@ -70,6 +134,6 @@ class RecoverRequest(BaseModel):
     reason: str = Field(default="operator recovery", min_length=3, max_length=2000)
     from_step: str | None = Field(
         default=None,
-        pattern="^(document|policy|risk|compliance|decision)$",
+        pattern="^(document|policy|risk|compliance|brief|decision)$",
     )
     force: bool = False
