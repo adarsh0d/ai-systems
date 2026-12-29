@@ -1,0 +1,5 @@
+services:
+  chunking-strategies:
+    build: .
+    # No environment/secrets: the system runs fully offline.
+    command: ["python", "scripts/demo.py"]

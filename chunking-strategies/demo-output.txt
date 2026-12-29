@@ -1,0 +1,43 @@
+CHUNKING STRATEGIES -- same corpus, same queries, measured
+corpus: 5 policy/support docs (headings, table, code)
+embeddings: TF-IDF stand-in, offline, no API key
+
+one query through every strategy: "How long does a verified data deletion request take?"
+(evidence needed: "within 30 days of identity verification" --
+ note three different docs also say "30 days")
+
+[fixed] top hit data-retention > Data Retention and Privacy (score 0.261, 220 chars returned)
+    # Data Retention and Privacy ## Retention periods We keep personal data only as long as the purpose requires. The table below is the authoritative sch...
+[recursive] top hit data-retention > Retention periods (score 0.286, 182 chars returned)
+    years | ## Deletion requests You may ask us to delete your personal data at any time. Verified deletion requests are completed within 30 days of ident...
+[semantic] top hit data-retention > Data Retention and Privacy (score 0.258, 110 chars returned)
+    # Data Retention and Privacy ## Retention periods We keep personal data only as long as the purpose requires....
+[structure] top hit data-retention > Deletion requests (score 0.286, 307 chars returned)
+    ## Deletion requests You may ask us to delete your personal data at any time. Verified deletion requests are completed within 30 days of identity veri...
+[parent-child] top hit data-retention > Deletion requests (score 0.335, 307 chars returned)
+    ## Deletion requests You may ask us to delete your personal data at any time. Verified deletion requests are completed within 30 days of identity veri...
+[contextual] top hit data-retention > Deletion requests (score 0.308, 231 chars returned)
+    [Data Retention and Privacy > Deletion requests] years | ## Deletion requests You may ask us to delete your personal data at any time. Verified deleti...
+
+retrieval eval -- 14 golden queries, hit = evidence span whole
+in a retrieved chunk:
+
+strategy       chunks avg chars avg tok ret chars recall@3    MRR
+-----------------------------------------------------------------
+fixed              34       202      34       205    0.857  0.804
+recursive          36       192      32       199    1.000  0.929
+semantic           37       162      27       172    0.857  0.804
+structure          19       306      51       311    1.000  0.964
+parent-child   106+19p        55       9       314    1.000  0.917
+contextual         36       237      38       242    1.000  0.929
+
+fixed misses: Can I get a refund for a gift card?; How long until an approved refund reaches my card?
+
+semantic misses: Can I get a refund for a gift card?; How long until an approved refund reaches my card?
+
+eval gate (best recall@3 >= 0.75): PASS
+
+read: chunk size is a trade -- small chunks match precisely but
+can cut the evidence; big chunks keep evidence but cost context
+and dilute the match. Structure/context/parent-child buy the
+evidence back without giving up precise matching.
